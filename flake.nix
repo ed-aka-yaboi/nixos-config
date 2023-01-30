@@ -16,12 +16,6 @@
     let
       user = "sigkill";
       email = "37976322+ed-aka-yaboi@users.noreply.github.com";
-      standalone-home = pkgs:
-        home-manager.lib.homeManagerConfiguration {
-          inherit pkgs;
-          modules = [ ./home ];
-          extraSpecialArgs = { inherit nix-colors user email; };
-        };
     in
     rec {
       nixosConfigurations =
@@ -43,15 +37,24 @@
                     home-manager.useUserPackages = true;
                     home-manager.users.sigkill = import ./home;
                     home-manager.extraSpecialArgs = { inherit nix-colors user email; };
-
                   }
                 ];
               };
             };
         in
         mksystem "thinkpad";
-        homeConfigurations.mac = standalone-home nixpkgs.legacyPackages."aarch64-darwin";
-        homeConfigurations.linux = standalone-home nixpkgs.legacyPackages."x86_64-linux";
-    };
+    } // flake-utils.lib.eachDefaultSystem (system:
+    let pkgs = nixpkgs.legacyPackages.${system}; in
+    {
+      packages = flake-utils.lib.flattenTree
+        {
+          homeConfigurations."${user}" = home-manager.lib.homeManagerConfiguration
+            {
+              inherit pkgs;
+              modules = [ ./home ];
+              extraSpecialArgs = { inherit nix-colors user email; };
+            };
+        };
+    });
 }
 
