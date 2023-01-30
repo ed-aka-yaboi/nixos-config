@@ -7,41 +7,43 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    flake-utils.url = "github:numtide/flake-utils";
     nix-colors.url = "github:misterio77/nix-colors";
   };
 
   outputs =
-    inputs@{ nixpkgs, home-manager, nix-colors, ... }: rec {
+    inputs@{ nixpkgs, home-manager, nix-colors, flake-utils, ... }:
+    let
+      user = "sigkill";
+      email = "37976322+ed-aka-yaboi@users.noreply.github.com";
+    in
+    rec {
       nixosConfigurations =
         let
-          systems = [ "thinkpad" "legion-nvidia" "iso" ];
           lib = nixpkgs.lib;
-          extra_modules = system_name:
-            let
-              tags = lib.filter lib.isString (lib.strings.split "-" system_name);
-            in
-            map (tag: ./hardware + "/${tag}.nix") tags;
           mksystem = system_name:
             {
-              "${system_name}" = lib.nixosSystem {
+              "${system_name}" = nixpkgs.lib.nixosSystem {
                 specialArgs = { inherit nix-colors; };
                 system = "x86_64-linux";
                 modules = [
                   ({ config, ... }: { networking.hostName = system_name; })
                   ./system/configuration.nix
                   ./system/laptop.nix
+                  ./hardware/thinkpad.nix
                   home-manager.nixosModules.home-manager
                   {
                     home-manager.useGlobalPkgs = true;
                     home-manager.useUserPackages = true;
                     home-manager.users.sigkill = import ./home;
-                    home-manager.extraSpecialArgs = { inherit nix-colors; };
+                    home-manager.extraSpecialArgs = { inherit nix-colors user email; };
+
                   }
-                ] ++ (extra_modules system_name);
+                ];
               };
             };
         in
-        lib.foldl lib.mergeAttrs { } (map mksystem systems);
-        packages."x86_64-linux".default = nixosConfigurations.iso.config.system.build.isoImage;
+        mksystem "thinkpad";
     };
 }
+
