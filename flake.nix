@@ -16,7 +16,7 @@
     let
       user = "sigkill";
       email = "37976322+ed-aka-yaboi@users.noreply.github.com";
-      pkgs = nixpkgs.legacyPackages."x86_64-linux";
+      pkgs = nixpkgs.legacyPackages."aarch64-darwin";
     in
     rec {
       homeConfigurations."${user}" = home-manager.lib.homeManagerConfiguration
