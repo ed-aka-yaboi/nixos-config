@@ -16,14 +16,15 @@
     let
       user = "sigkill";
       email = "37976322+ed-aka-yaboi@users.noreply.github.com";
-      pkgs = nixpkgs.legacyPackages."x86_64-linux";
+      pkgs = nixpkgs.legacyPackages."aarch64-darwin";
+      isLinux = pkgs.lib.hasInfix "linux" pkgs.system;
     in
     rec {
       homeConfigurations."${user}" = home-manager.lib.homeManagerConfiguration
         {
           inherit pkgs;
           modules = [ ./home ];
-          extraSpecialArgs = { inherit nix-colors user email; };
+          extraSpecialArgs = { inherit nix-colors user email isLinux; };
         };
 
       nixosConfigurations =
@@ -44,7 +45,7 @@
                     home-manager.useGlobalPkgs = true;
                     home-manager.useUserPackages = true;
                     home-manager.users.sigkill = import ./home;
-                    home-manager.extraSpecialArgs = { inherit nix-colors user email; };
+                    home-manager.extraSpecialArgs = { inherit nix-colors user email isLinux; };
                   }
                 ];
               };
