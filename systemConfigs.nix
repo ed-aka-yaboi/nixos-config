@@ -30,6 +30,7 @@
       user = "sigkill";
       email = "37976322+ed-aka-yaboi@users.noreply.github.com";
       isNvidia = true;
+      services.disko.disk = "garbage";
     };
   };
 }
