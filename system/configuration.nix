@@ -185,7 +185,17 @@
   ];
 
   hardware = {
-    bluetooth.enable = true;
+    bluetooth = {
+      enable = true;
+      # ZMK keyboards pair with Just Works (no display, no passkey entry). BlueZ
+      # defaults JustWorksRepairing to "never", so once a bond goes asymmetric --
+      # profile cleared on the keyboard but not the host, or vice versa -- the
+      # keyboard reconnects unbonded and BlueZ refuses to re-key it instead of
+      # prompting. The link then comes up unencrypted and every HID-over-GATT
+      # read fails with ATT 0x0E, so the device reads as "connected" with no
+      # input. Allow the re-pair so this heals itself.
+      settings.General.JustWorksRepairing = "always";
+    };
     graphics.enable = true;
   };
 
