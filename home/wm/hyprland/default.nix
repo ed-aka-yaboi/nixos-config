@@ -18,6 +18,14 @@ let
     esac
 
   '';
+
+  # Hyprland >= 0.57 only reads Lua configs. Ours is written in Fennel and
+  # compiled to Lua here, at build time, so a syntax error fails the rebuild
+  # rather than the compositor. --correlate keeps Lua line numbers equal to
+  # the .fnl line numbers, so Hyprland's error messages point at the source.
+  hyprlandConfig = pkgs.runCommand "hyprland-config.lua"
+    { nativeBuildInputs = [ pkgs.luaPackages.fennel ]; }
+    "fennel --compile --correlate ${./hyprland.fnl} > $out";
 in
 {
 
@@ -50,15 +58,10 @@ in
 
   wayland.windowManager.hyprland = {
     enable = true;
-    configType = "hyprlang";
-    settings = import ./settings.nix;
-    extraConfig = ''
-      windowrule {
-        name = suppress-maximize-events
-        match:class = .*
-        suppress_event = maximize
-      }
-    '';
+    configType = "lua";
+    # home-manager generates ~/.config/hypr/hyprland.lua, which just
+    # require()s this module (shipped as ~/.config/hypr/config.lua).
+    extraLuaFiles.config = hyprlandConfig;
     systemd.enable = false;
   };
 

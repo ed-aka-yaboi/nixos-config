@@ -1,0 +1,154 @@
+;; Hyprland configuration (Fennel).
+;;
+;; Hyprland >= 0.57 only reads Lua configs. This file is compiled to Lua by
+;; fennel at nix build time (see default.nix) and shipped as
+;; ~/.config/hypr/config.lua, which the home-manager generated hyprland.lua
+;; require()s.
+;;
+;; API: https://wiki.hypr.land/configuring/ and the stubs shipped with
+;; Hyprland at share/hypr/stubs/hl.meta.lua.
+
+(local main-mod "SUPER")
+(local terminal "ghostty")
+(local menu "wofi --show drun")
+
+;; Run a command as a uwsm-managed app (own systemd scope).
+(fn app [cmd] (.. "uwsm app -- " cmd))
+
+;; Key combo helpers: (mod "Q") -> "SUPER + Q", (mod-shift "Q") -> "SUPER + SHIFT + Q"
+(fn mod [keys] (.. main-mod " + " keys))
+(fn mod-shift [keys] (.. main-mod " + SHIFT + " keys))
+(fn mod-ctrl [keys] (.. main-mod " + CTRL + " keys))
+
+;;; Monitors ------------------------------------------------------------------
+
+(hl.monitor {:output "eDP-1" :mode "preferred" :position "auto" :scale 1})
+;; LG TV over HDMI only (matched by EDID description, so other external
+;; monitors are untouched)
+(hl.monitor {:output "desc:LG Electronics LG TV 0x01010101"
+             :mode "1920x1080@60"
+             :position "auto-right"
+             :scale 1})
+
+;;; Autostart (replaces exec-once) --------------------------------------------
+
+(hl.on "hyprland.start"
+       (fn []
+         (hl.exec_cmd (app "waybar"))
+         (hl.exec_cmd (app "hypridle"))))
+
+;;; Environment ---------------------------------------------------------------
+
+(hl.env "XCURSOR_SIZE" "2")
+(hl.env "QT_QPA_PLATFORMTHEME" "qt6ct")
+
+;;; Look and feel -------------------------------------------------------------
+
+(hl.config
+ {:input {:kb_layout "us"
+          :kb_variant ""
+          :kb_model ""
+          :kb_options "caps:escape"
+          :kb_rules ""
+          :follow_mouse 1
+          :touchpad {:natural_scroll true}
+          :sensitivity 0} ; -1.0 - 1.0, 0 means no modification.
+
+  ;; See https://wiki.hypr.land/configuring/core/config-options/
+  :general {:gaps_in 5
+            :gaps_out 20
+            :border_size 2
+            :layout "dwindle"
+            ;; See https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
+            :allow_tearing false}
+
+  :decoration {:rounding 10
+               :blur {:enabled false}}
+
+  :animations {:enabled true}
+
+  ;; See https://wiki.hypr.land/configuring/layouts/dwindle-layout/
+  :dwindle {:preserve_split true} ; you probably want this
+
+  ;; See https://wiki.hypr.land/configuring/layouts/master-layout/
+  :master {:new_status "master"}
+
+  :misc {:disable_splash_rendering true
+         :disable_hyprland_logo true}})
+
+;;; Animations ----------------------------------------------------------------
+;; See https://wiki.hypr.land/configuring/core/animations/
+
+(hl.curve "myBezier" {:type "bezier" :points [[0.05 0.9] [0.1 1.05]]})
+
+(fn animation [leaf speed bezier style]
+  (hl.animation {: leaf :enabled true : speed : bezier : style}))
+
+(animation "windows"     7  "myBezier")
+(animation "windowsOut"  7  "default" "popin 80%")
+(animation "border"      10 "default")
+(animation "borderangle" 8  "default")
+(animation "fade"        7  "default")
+(animation "workspaces"  6  "default")
+
+;;; Gestures ------------------------------------------------------------------
+
+(hl.gesture {:fingers 3 :direction "horizontal" :action "workspace"})
+
+;;; Keybindings ---------------------------------------------------------------
+;; See https://wiki.hypr.land/configuring/core/binds/
+
+(hl.bind (mod "RETURN") (hl.dsp.exec_cmd (app terminal)))
+(hl.bind (mod "C")      (hl.dsp.window.close))
+
+(hl.bind (mod "Q")       (hl.dsp.exec_cmd "uwsm stop"))
+(hl.bind (mod-shift "F") (hl.dsp.window.float {:action "toggle"}))
+(hl.bind (mod "F")       (hl.dsp.window.fullscreen {:mode "maximized"}))
+
+(hl.bind (mod "D") (hl.dsp.exec_cmd (app menu)))
+(hl.bind (mod "T") (hl.dsp.layout "togglesplit")) ; dwindle
+
+(hl.bind (mod "ESCAPE") (hl.dsp.exec_cmd (app "powermenu")))
+
+;; Move focus / move window with mainMod (+ SHIFT) + arrow keys
+(each [_ dir (ipairs ["left" "right" "up" "down"])]
+  (hl.bind (mod dir)       (hl.dsp.focus {:direction dir}))
+  (hl.bind (mod-shift dir) (hl.dsp.window.move {:direction dir})))
+
+;; Switch workspaces with mainMod + [0-9]
+;; Move active window to a workspace with mainMod + SHIFT + [0-9]
+(for [i 1 10]
+  (let [key (tostring (% i 10))] ; 10 maps to key 0
+    (hl.bind (mod key)       (hl.dsp.focus {:workspace i}))
+    (hl.bind (mod-shift key) (hl.dsp.window.move {:workspace i}))))
+
+;; Special workspace (scratchpad)
+(hl.bind (mod "S")       (hl.dsp.workspace.toggle_special "magic"))
+(hl.bind (mod-shift "S") (hl.dsp.window.move {:workspace "special:magic"}))
+
+;; Move/resize windows with mainMod + LMB / mainMod + CTRL + LMB and dragging
+(hl.bind (mod "mouse:272")      (hl.dsp.window.drag)   {:mouse true})
+(hl.bind (mod-ctrl "mouse:272") (hl.dsp.window.resize) {:mouse true})
+
+;; Media keys. locked = works on the lockscreen, repeating = repeats while held.
+(local locked-repeating {:locked true :repeating true})
+(local locked {:locked true})
+
+(hl.bind "XF86AudioRaiseVolume"  (hl.dsp.exec_cmd "pamixer --increase 10")    locked-repeating)
+(hl.bind "XF86AudioLowerVolume"  (hl.dsp.exec_cmd "pamixer --decrease 10")    locked-repeating)
+(hl.bind "XF86MonBrightnessUp"   (hl.dsp.exec_cmd "brightnessctl set +10%")   locked-repeating)
+(hl.bind "XF86MonBrightnessDown" (hl.dsp.exec_cmd "brightnessctl set 10%-")   locked-repeating)
+(hl.bind "XF86Search"            (hl.dsp.exec_cmd (app "launchpad"))          locked-repeating)
+
+(hl.bind "XF86AudioMute" (hl.dsp.exec_cmd "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle") locked)
+(hl.bind "XF86AudioPlay" (hl.dsp.exec_cmd "playerctl play-pause") locked) ; the stupid key is called play, but it toggles
+(hl.bind "XF86AudioNext" (hl.dsp.exec_cmd "playerctl next")       locked)
+(hl.bind "XF86AudioPrev" (hl.dsp.exec_cmd "playerctl previous")   locked)
+
+;;; Window rules --------------------------------------------------------------
+;; See https://wiki.hypr.land/configuring/core/rules/
+
+;; Ignore maximize requests from all apps.
+(hl.window_rule {:name "suppress-maximize-events"
+                 :match {:class ".*"}
+                 :suppress_event "maximize"})

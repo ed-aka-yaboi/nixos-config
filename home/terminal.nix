@@ -9,6 +9,14 @@ let
         enableSshSupport = true;
       };
     } else { };
+
+  # TODO: drop once nixpkgs' codex gains these buildInputs on nixos-unstable
+  # (already on master). The Rust cargo setup hook now forces system libraries
+  # (AWS_LC_SYS_USE_SYSTEM etc.), so aws-lc-sys and friends fail to build
+  # without the libraries present for pkg-config.
+  codex = pkgs.codex.overrideAttrs (old: {
+    buildInputs = old.buildInputs ++ (with pkgs; [ aws-lc oniguruma sqlite zstd ]);
+  });
 in
 {
   imports = [
@@ -21,7 +29,7 @@ in
   home.packages = with pkgs; [
     bat
     claude-code
-    codex
+    codex # overridden above
     comma
     dig
     direnv
