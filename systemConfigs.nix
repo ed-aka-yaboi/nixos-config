@@ -39,11 +39,6 @@
 
             services.openssh.enable = true;
 
-            environment.sessionVariables = {
-              WLR_DRM_DEVICES = "/dev/dri/card1";
-            };
-
-
             boot.kernelModules = [
               "nvidia_drm"
             ];
