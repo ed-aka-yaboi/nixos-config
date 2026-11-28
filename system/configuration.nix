@@ -39,6 +39,13 @@
     };
     kernelPackages = pkgs.linuxPackages_6_12; # linuxPackages_latest is 7.2 which has amdgpu black screen regression
     tmp.useTmpfs = true;
+
+    # Graphical boot: Plymouth (themed by stylix) asks for the LUKS
+    # passphrase instead of a prompt among scrolling kernel messages; greetd
+    # then autologs in, so it stays one password per boot. Esc shows the text.
+    plymouth.enable = true;
+    consoleLogLevel = 3;
+    kernelParams = [ "quiet" "rd.udev.log_level=3" "udev.log_priority=3" ]; # plymouth adds "splash"
   };
 
   networking = {
