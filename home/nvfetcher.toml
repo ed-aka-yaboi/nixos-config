@@ -1,4 +1,0 @@
-[getopts]
-src.git = "https://github.com/oh-my-fish/plugin-getopts"
-fetch.git = "https://github.com/oh-my-fish/plugin-getopts"
-pinned = true
