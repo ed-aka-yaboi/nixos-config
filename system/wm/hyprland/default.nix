@@ -1,10 +1,6 @@
 { config, pkgs, lib, ... }: {
   imports = [ ./greeter.nix ];
 
-  environment.systemPackages = with pkgs; [
-    hypridle
-  ];
-
   programs.hyprland = {
     enable = true;
     withUWSM = true;

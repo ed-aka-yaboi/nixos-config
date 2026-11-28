@@ -31,12 +31,10 @@ in
     claude-code
     codex # overridden above
     dig
-    direnv
     dust
     fd
     file
     grc
-    helix
     htop-vim
     inetutils
     jq
@@ -48,14 +46,12 @@ in
     qemu
     ripgrep
     sd
-    starship
     termshark
     tldr
     tree
     unzip
     uv
     wget
-    wireshark
     zip
     blesh
   ];

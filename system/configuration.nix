@@ -124,7 +124,6 @@
   # List packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
-    grc
     pciutils
   ];
 
@@ -132,7 +131,10 @@
     # running binaries on nix
     nix-ld.enable = true;
     steam.enable = true;
-    wireshark.enable = true;
+    wireshark = {
+      enable = true;
+      package = pkgs.wireshark; # the GUI too, not just wireshark-cli
+    };
   };
 
   programs.nix-ld.libraries = with pkgs; [

@@ -40,7 +40,6 @@ in
       pamixer
       quickemu # ez vm setup
       slack
-      steam
       xournalpp
       xsel
       zoom-us
