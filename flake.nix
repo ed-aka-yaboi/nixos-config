@@ -35,14 +35,20 @@
       options = import ./options.nix;
     in
     {
-      dev_env_hm_mod = { ... }: {
+      # Terminal, editor and language tooling as a home-manager module, for
+      # machines this flake doesn't manage (e.g. work). Import it into a
+      # home-manager configuration and set `user` and `email`; nixpkgs needs
+      # allowUnfree (claude-code).
+      dev_env_hm_mod = {
         imports = [
-          stylix.homeManagerModules.stylix
+          stylix.homeModules.stylix
           nix-index-database.homeModules.nix-index
           ./home/terminal.nix
           ./options.nix
           ./system/styling
         ];
+        # what nixosConfigurations passes through home-manager.extraSpecialArgs
+        _module.args = { inherit bqnlsp tree-sitter-bqn; };
       };
       nixosConfigurations =
         let
@@ -81,7 +87,6 @@
 
                   home-manager.extraSpecialArgs = {
                     inherit nixos-hardware bqnlsp tree-sitter-bqn;
-                    inherit (stylix.homeManagerModules) stylix;
                   };
                 }
               ];
