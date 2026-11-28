@@ -109,7 +109,27 @@
 (hl.bind (mod "D") (hl.dsp.exec_cmd (app menu)))
 (hl.bind (mod "T") (hl.dsp.layout "togglesplit")) ; dwindle
 
-(hl.bind (mod "ESCAPE") (hl.dsp.exec_cmd (app "powermenu")))
+;; Power menu (an eww overlay, see home/wm/hyprland/eww): Super+Escape toggles
+;; it. The script enters this submap when it opens the menu and leaves it
+;; whenever the menu closes, so the submap doesn't auto-reset: arrows have to
+;; keep working after the first press.
+(hl.bind (mod "ESCAPE") (hl.dsp.exec_cmd "powermenu"))
+(fn powermenu [args] (hl.dsp.exec_cmd (.. "powermenu " args)))
+(hl.define_submap "powermenu"
+  (fn []
+    ;; one key per tile: the [bracketed] letter in its label
+    (each [key action (pairs {:S "poweroff" :R "reboot" :H "hibernate"
+                              :L "lock" :U "suspend" :O "logout"})]
+      (hl.bind key (powermenu action)))
+    ;; or move the selection and run it
+    (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]
+      (hl.bind key (powermenu "move -1") {:repeating true}))
+    (each [_ key (ipairs ["RIGHT" "TAB"])]
+      (hl.bind key (powermenu "move 1") {:repeating true}))
+    (each [_ key (ipairs ["RETURN" "SPACE"])]
+      (hl.bind key (powermenu "activate")))
+    (hl.bind "ESCAPE" (powermenu "close"))
+    (hl.bind (mod "ESCAPE") (powermenu "close"))))
 
 ;; Move focus / move window with mainMod (+ SHIFT) + arrow keys
 (each [_ dir (ipairs ["left" "right" "up" "down"])]

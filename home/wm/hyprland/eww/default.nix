@@ -50,6 +50,7 @@ let
     claude-ask-hook = script "claude-ask-hook" [ claude-ask hyprland pkgs.jq pkgs.coreutils ];
     battery-notify = script "battery-notify" [ battery pkgs.jq pkgs.libnotify pkgs.coreutils ];
     bar = script "bar" [ eww hyprland pkgs.jq pkgs.socat pkgs.coreutils ];
+    powermenu = script "powermenu" [ eww hyprland pkgs.jq pkgs.gnugrep pkgs.systemd pkgs.uwsm ];
   };
 
   yuck = pkgs.replaceVars ./eww.yuck {
@@ -68,6 +69,7 @@ let
     popup = getExe scripts.popup;
     audio-menu = getExe scripts.audio-menu;
     claude-ask = getExe scripts.claude-ask;
+    powermenu = getExe scripts.powermenu;
   };
 
   colors = config.lib.stylix.colors.withHashtag;
@@ -117,6 +119,7 @@ in
     scripts.claude-statusline
     scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
     scripts.claude-ask-hook
+    scripts.powermenu # Super+Escape (hyprland.fnl)
   ];
 
   programs.eww.enable = true;

@@ -1,24 +1,5 @@
 { config, pkgs, ... }:
 let
-  powermenu = pkgs.writeShellScriptBin "powermenu" ''
-    # Launching wofi with options "shutdown" and "lock"
-    chosen_option=$(echo -e "shutdown\nlock" | ${pkgs.wofi}/bin/wofi --dmenu)
-
-    # Switch case statement to handle chosen options
-    case $chosen_option in
-        "shutdown")
-            shutdown now
-            ;;
-        "lock")
-            ${pkgs.hyprlock}/bin/hyprlock
-            ;;
-        *)
-            echo "Invalid option"
-            ;;
-    esac
-
-  '';
-
   # Hyprland >= 0.57 only reads Lua configs. Ours is written in Fennel and
   # compiled to Lua here, at build time, so a syntax error fails the rebuild
   # rather than the compositor. --correlate keeps Lua line numbers equal to
@@ -45,7 +26,6 @@ in
       hyprpicker # colour picker
       hyprshot
       playerctl # media keys (see hyprland.fnl)
-      powermenu
     ];
 
   programs = {

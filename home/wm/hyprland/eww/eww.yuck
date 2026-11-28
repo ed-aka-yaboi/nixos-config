@@ -173,6 +173,48 @@
             (label :xalign 0 :wrap true :text {opt.label})
             (label :class "ask-desc" :xalign 0 :wrap true :visible {opt.desc != ""} :text {opt.desc})))))))
 
+;; Power menu (`powermenu`, Super+Escape): a modal, dimmed full-screen overlay
+;; with one tile per action. It takes the keyboard exclusively, so nothing
+;; leaks to the window behind it; clicking outside the tiles closes it. While
+;; it's open, Hyprland's "powermenu" submap drives it from the keyboard
+;; (hyprland.fnl): the [bracketed] letter runs a tile, arrows/Tab move the selection,
+;; Enter runs the selected tile, Escape closes. Hovering a tile selects it too, so only one
+;; tile is ever highlighted. The tile order here is the order in `powermenu`.
+(defpoll pm_uptime :interval "60s" "@powermenu@ uptime")
+(defvar pm_selected 0)
+
+(defwindow powermenu [monitor]
+  :monitor monitor
+  ;; layer surfaces are placed in the area the bar leaves free; anchored at the
+  ;; bottom, a full-height one reaches up over the bar and covers the screen
+  ;; exactly (centred, it sat half a bar too low)
+  :geometry (geometry :width "100%" :height "100%" :anchor "bottom center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable "exclusive" ; modal: all keys come here (Hyprland's binds still fire)
+  :namespace "eww-powermenu"
+  (eventbox :onclick "@powermenu@ close"
+    (box :class "pm-backdrop"
+      (box :class "pm-card" :orientation "v" :space-evenly false :halign "center" :valign "center"
+        (box :class "menu-header" :space-evenly false
+          (label :class "menu-title" :hexpand true :xalign 0 :text "power")
+          (label :class "pm-uptime" :text pm_uptime))
+        (box :class "pm-actions" :spacing 6
+          (pm-tile :index 0 :action "lock" :icon "󰌾" :label "[l]ock")
+          (pm-tile :index 1 :action "suspend" :icon "󰤄" :label "s[u]spend")
+          (pm-tile :index 2 :action "hibernate" :icon "󰋊" :label "[h]ibernate")
+          (pm-tile :index 3 :action "logout" :icon "󰍃" :label "log [o]ut")
+          (pm-tile :index 4 :action "reboot" :icon "󰜉" :label "[r]eboot" :tone "danger")
+          (pm-tile :index 5 :action "poweroff" :icon "󰐥" :label "[s]hutdown" :tone "danger"))))))
+
+(defwidget pm-tile [index action icon label ?tone]
+  (eventbox :onhover "@eww@ update pm_selected=${index}"
+    (button :class "pm-tile ${tone} ${pm_selected == index ? 'selected' : ''}"
+            :onclick "@powermenu@ ${action}"
+      (box :orientation "v" :space-evenly false :spacing 2
+        (label :class "pm-icon" :text icon)
+        (label :class "pm-label" :text label)))))
+
 ;;; Bar ------------------------------------------------------------------------
 
 (defwidget bar [monitor]

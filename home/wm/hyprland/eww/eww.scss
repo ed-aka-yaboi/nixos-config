@@ -623,6 +623,68 @@ calendar {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Power menu: a dimmed full-screen overlay with a card of tiles
+
+.pm-backdrop {
+  background-color: rgba($bg, 0.8);
+}
+
+.pm-card {
+  background-color: $bg;
+  border: 1px solid $dim;
+  padding: 10px 12px 12px 12px;
+  animation: pm-in 120ms ease-out;
+}
+
+@keyframes pm-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pm-uptime {
+  color: $muted;
+}
+
+.pm-actions {
+  margin-top: 6px;
+}
+
+.pm-tile {
+  min-width: 84px;
+  padding: 14px 8px 8px 8px;
+  border: 1px solid $line;
+
+  .pm-icon {
+    color: $sub;
+    font-size: 2em;
+    padding-bottom: 4px;
+  }
+
+  .pm-label {
+    color: $fg;
+  }
+
+  // keyboard selection; hovering a tile selects it as well
+  &.selected {
+    background-color: $line;
+    border-color: $sub;
+
+    .pm-icon,
+    .pm-label {
+      color: $bright;
+    }
+  }
+
+  &.danger.selected .pm-icon {
+    color: $red;
+  }
+}
+
 // Claude questions (claude-ask): top-right cards with one button per answer
 
 .claude-ask {
