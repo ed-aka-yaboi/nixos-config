@@ -101,7 +101,7 @@
       shell = pkgs.bash;
       description = "${config.user}";
       initialPassword = "a";
-      extraGroups = [ "networkmanager" "wheel" "docker" "wireshark" ];
+      extraGroups = [ "networkmanager" "wheel" "docker" "wireshark" "libvirtd" ];
       openssh.authorizedKeys.keys = [
         (import ./sshPub.nix)
       ];
