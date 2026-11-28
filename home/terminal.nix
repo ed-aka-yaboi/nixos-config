@@ -1,15 +1,6 @@
 { config, pkgs, lib, ... }:
 
 let
-  OS-specific-services = with pkgs.stdenv.hostPlatform;
-    if isLinux then {
-      gpg-agent = {
-        enable = true;
-        defaultCacheTtl = 1800;
-        enableSshSupport = true;
-      };
-    } else { };
-
   # TODO: drop once nixpkgs' codex gains these buildInputs on nixos-unstable
   # (already on master). The Rust cargo setup hook now forces system libraries
   # (AWS_LC_SYS_USE_SYSTEM etc.), so aws-lc-sys and friends fail to build
@@ -131,16 +122,27 @@ in
         lg = "lazygit";
         e = "$EDITOR";
       };
-      initExtra = ''
-        source ${pkgs.blesh}/share/blesh/ble.sh
-        bleopt prompt_ruler=
-
-_greetings=("(⚈∇⚈ )" "(✿╹◡╹)" "/ᐠ. ᴗ.ᐟ\\" "/ᐠ.ꞈ.ᐟ\\" "/ᐠ_ ꞈ _ᐟ\\")
-        echo "''${_greetings[$RANDOM % ''${#_greetings[@]}]}"
-        unset _greetings
-
-        [[ -f ${pkgs.grc}/etc/grc.sh ]] && source ${pkgs.grc}/etc/grc.sh
+      # ble.sh's documented setup: load it first without attaching, let the
+      # other integrations (fzf, direnv, starship, zoxide) hook in, then
+      # attach last (the ble-attach below).
+      bashrcExtra = ''
+        if [[ $- == *i* ]]; then
+          source ${pkgs.blesh}/share/blesh/ble.sh --noattach
+          bleopt prompt_ruler=
+        fi
       '';
+      initExtra = lib.mkMerge [
+        ''
+          _greetings=("(⚈∇⚈ )" "(✿╹◡╹)" "/ᐠ. ᴗ.ᐟ\\" "/ᐠ.ꞈ.ᐟ\\" "/ᐠ_ ꞈ _ᐟ\\")
+          echo "''${_greetings[$RANDOM % ''${#_greetings[@]}]}"
+          unset _greetings
+
+          source ${pkgs.grc}/etc/grc.sh
+        ''
+        (lib.mkOrder 5000 ''
+          [[ ! ''${BLE_VERSION-} ]] || ble-attach
+        '')
+      ];
     };
     zoxide.enable = true;
     broot = {
@@ -166,5 +168,9 @@ _greetings=("(⚈∇⚈ )" "(✿╹◡╹)" "/ᐠ. ᴗ.ᐟ\\" "/ᐠ.ꞈ.ᐟ\\" "
     };
   };
 
-  services = OS-specific-services;
+  services.gpg-agent = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+    enable = true;
+    defaultCacheTtl = 1800;
+    enableSshSupport = true;
+  };
 }
