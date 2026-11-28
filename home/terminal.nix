@@ -43,7 +43,6 @@ in
     libiconvReal
     mutt
     parallel
-    podman
     pup
     python3
     qemu
