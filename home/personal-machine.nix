@@ -41,7 +41,6 @@ in
       quickemu # ez vm setup
       slack
       xournalpp
-      xsel
       zoom-us
     ];
   };

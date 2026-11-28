@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 
 {
 
@@ -27,8 +27,6 @@
         "-display gtk,gl=on"
         "-audio pa,model=hda"
       ];
-
-      services.interception-tools.enable = lib.mkForce false;
 
     };
   };
