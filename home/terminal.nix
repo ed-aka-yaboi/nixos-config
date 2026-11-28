@@ -145,11 +145,6 @@ _greetings=("(⚈∇⚈ )" "(✿╹◡╹)" "/ᐠ. ᴗ.ᐟ\\" "/ᐠ.ꞈ.ᐟ\\" "
         unset _greetings
 
         [[ -f ${pkgs.grc}/etc/grc.sh ]] && source ${pkgs.grc}/etc/grc.sh
-
-        mkPython() {
-          cat "${./templates/python_shell.template}" > shell.nix
-          echo "use nix" > .envrc
-        }
       '';
     };
     zoxide.enable = true;
