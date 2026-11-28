@@ -39,12 +39,20 @@ in
                 };
               };
             };
+            # LUKS (not a random key) so a hibernation image survives the
+            # reboot. Give it the root passphrase: systemd initrd caches it
+            # and unlocks both volumes from a single prompt.
             encryptedSwap = {
               size = "100%";
               content = {
-                type = "swap";
-                randomEncryption = true;
-                resumeDevice = true;
+                type = "luks";
+                name = "cryptswap";
+                settings.allowDiscards = true;
+                passwordFile = "/tmp/secret.key";
+                content = {
+                  type = "swap";
+                  resumeDevice = true;
+                };
               };
             };
           };
