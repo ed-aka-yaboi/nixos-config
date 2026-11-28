@@ -598,7 +598,14 @@ __EWW_END_OF_INPUT__"))
                  :onchange "@volume@ set {}")
           (label :class "pct" :xalign 1 :text "${volume.volume}%"))
         (revealer :reveal audio_show_apps :transition "slidedown" :duration "150ms"
+          ;; eww only starts a deflisten that the window references when it
+          ;; opens. audio_levels is otherwise referenced only inside the (for
+          ;; ...) body, which doesn't exist while audio_apps is [] (daemon just
+          ;; started, or nothing was playing when the dropdown last closed), so
+          ;; its feed never started and every app sat at 0% with no media name.
+          ;; :visible is always true; it is here to reference audio_levels.
           (box :class "mixer" :orientation "v" :space-evenly false
+               :visible {audio_levels != ""}
             (revealer :reveal {arraylength(audio_apps) == 0} :transition "slidedown" :duration "0ms"
               (label :class "menu-empty" :xalign 0
                      :text "nothing playing"))
