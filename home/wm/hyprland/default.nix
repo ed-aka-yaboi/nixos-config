@@ -39,7 +39,6 @@ in
       kdePackages.dolphin
       qt6.qtwayland
       libnotify
-      kdePackages.polkit-kde-agent-1
       wf-recorder # screen record
       wl-clipboard
       hyprcursor
@@ -55,6 +54,9 @@ in
 
   services = {
     dunst.enable = true;
+    # answers polkit password prompts (virt-manager, gparted, ...); user service
+    # on graphical-session.target, which uwsm starts
+    hyprpolkitagent.enable = true;
   };
 
   wayland.windowManager.hyprland = {
