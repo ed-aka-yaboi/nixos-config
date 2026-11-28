@@ -75,14 +75,9 @@ in
     git = {
       enable = true;
       lfs.enable = true;
-      signing = {
-        format = "openpgp";
-      };
       settings = {
         user.email = lib.mkIf (config ? email) config.email;
-        add.interactive.useBuiltin = false;
-        merge.conflictstyle = "diff3";
-        diff.tool = "delta";
+        merge.conflictstyle = "zdiff3";
         diff.colorMoved = "default";
         init.defaultBranch = "master";
         alias = {
