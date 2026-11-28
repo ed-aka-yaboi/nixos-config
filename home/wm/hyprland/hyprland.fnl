@@ -40,7 +40,7 @@
 
 ;;; Environment ---------------------------------------------------------------
 
-(hl.env "XCURSOR_SIZE" "2")
+;; XCURSOR_SIZE/THEME come from stylix via the session environment.
 (hl.env "QT_QPA_PLATFORMTHEME" "qt6ct")
 
 ;;; Look and feel -------------------------------------------------------------
