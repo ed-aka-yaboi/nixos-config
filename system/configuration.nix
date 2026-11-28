@@ -214,6 +214,9 @@
     percentageAction = 5;
     criticalPowerAction = "Hibernate";
   };
+  # upowerd is only D-Bus activated, and nothing here asks it anything (the bar
+  # reads sysfs), so start it at boot or it would never act on the battery.
+  systemd.services.upower = lib.mkIf config.hasBattery { wantedBy = [ "multi-user.target" ]; };
 
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
