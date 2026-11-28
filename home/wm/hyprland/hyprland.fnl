@@ -153,3 +153,14 @@
 (hl.window_rule {:name "suppress-maximize-events"
                  :match {:class ".*"}
                  :suppress_event "maximize"})
+
+;; Claude's automation browser (Chromium launched with --class=claude-browser
+;; by ~/.claude/projects/-home-sigkill-work-scratch/memory/browser/bin/browserctl).
+;; Park it on workspace 9 without stealing focus, and keep it rendering while
+;; hidden: without frame callbacks Chromium never acks CDP Input.* events, so
+;; the agent's mouse/keyboard calls stall whenever workspace 9 isn't visible.
+(hl.window_rule {:name "claude-browser"
+                 :match {:class "^claude-browser$"}
+                 :workspace "9 silent"
+                 :no_initial_focus true
+                 :render_unfocused true})
