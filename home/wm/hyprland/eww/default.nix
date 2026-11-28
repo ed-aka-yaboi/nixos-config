@@ -8,13 +8,13 @@
 #              own PATH)
 #
 # The eww-bar user service owns the eww daemon and keeps one bar open per
-# monitor. battery-notify sends the low battery notifications.
+# monitor. battery-notify sends the low battery warning; UPower hibernates.
 #
 # Claude usage: Claude Code's status line input carries the plan rate limits,
 # so `claude-statusline` (installed below) caches them for the bar and prints
 # Claude Code's status line. Activation points Claude Code at it (see
 # home.activation.claudeStatusline).
-{ config, lib, pkgs, ... }:
+{ config, osConfig, lib, pkgs, ... }:
 let
   inherit (lib) getExe;
 
@@ -184,12 +184,18 @@ in
 
   systemd.user.services.battery-notify = lib.mkIf config.hasBattery {
     Unit = {
-      Description = "Low battery notifications (10%, then 5% to 1%)";
+      Description = "Low battery notification";
       PartOf = [ graphical ];
       After = [ graphical ];
     };
     Service = {
       ExecStart = getExe scripts.battery-notify;
+      # the thresholds UPower uses (system/configuration.nix): warn at "low",
+      # it hibernates at "action"
+      Environment = with osConfig.services.upower; [
+        "BATTERY_LOW_AT=${toString percentageLow}"
+        "BATTERY_HIBERNATE_AT=${toString percentageAction}"
+      ];
       Restart = "on-failure";
       RestartSec = 5;
     };

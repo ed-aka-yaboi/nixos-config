@@ -1,7 +1,9 @@
-# Low battery notifications: once each time the battery, while discharging,
-# drops to 10%, 5%, 4%, 3%, 2% and 1%. Plugging in re-arms them.
+# Low battery notification: once per discharge, when the battery drops to
+# BATTERY_LOW_AT percent. Plugging in re-arms it. The machine hibernates at
+# BATTERY_HIBERNATE_AT percent; UPower does that, this only says so.
 
-thresholds=(10 5 4 3 2 1)
+low=${BATTERY_LOW_AT:-10}
+hibernate=${BATTERY_HIBERNATE_AT:-5}
 interval=${BATTERY_NOTIFY_INTERVAL:-20} # seconds
 
 info=$(battery)
@@ -10,7 +12,7 @@ if [[ $(jq -r .available <<<"$info") != true ]]; then
   exit 0
 fi
 
-notified=101 # lowest threshold already notified during this discharge
+notified=false # already warned during this discharge
 while :; do
   info=$(battery)
   {
@@ -22,28 +24,20 @@ while :; do
   case $status in
     Charging | Full | "Not charging")
       # plugged in: re-arm. ("Unknown" shows up transiently on ThinkPads and
-      # must not re-arm, or the same warning would repeat.)
-      notified=101
+      # must not re-arm, or the warning would repeat.)
+      notified=false
       ;;
     Discharging)
-      hit=0
-      for t in "${thresholds[@]}"; do
-        if ((capacity <= t)); then
-          hit=$t
-        fi
-      done
-      if ((hit > 0 && hit < notified)); then
-        notified=$hit
-        urgency=normal
-        ((hit <= 5)) && urgency=critical
+      if ((capacity <= low)) && [[ $notified == false ]]; then
+        notified=true
         notify-send \
           --app-name=Battery \
-          --urgency="$urgency" \
+          --urgency=critical \
           --icon=battery-caution \
           --hint=string:x-dunst-stack-tag:battery-low \
           --hint="int:value:$capacity" \
           "Battery at ${capacity}%" \
-          "${eta:+$eta. }Plug in the charger."
+          "${eta:+$eta. }Plug in the charger; it hibernates at ${hibernate}%."
       fi
       ;;
   esac

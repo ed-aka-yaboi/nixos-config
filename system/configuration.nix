@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 {
   imports =
     [
@@ -203,6 +203,16 @@
       settings.General.JustWorksRepairing = "always";
     };
     graphics.enable = true;
+  };
+
+  # Laptops hibernate at 5%. battery-notify (home/wm/hyprland/eww) reads these
+  # numbers and warns once at percentageLow.
+  services.upower = lib.mkIf config.hasBattery {
+    enable = true;
+    percentageLow = 10;
+    percentageCritical = 6; # UPower requires action < critical < low
+    percentageAction = 5;
+    criticalPowerAction = "Hibernate";
   };
 
   # Some programs need SUID wrappers, can be configured further or are
