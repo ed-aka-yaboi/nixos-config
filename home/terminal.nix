@@ -121,9 +121,6 @@ in
       enableBashIntegration = true;
       tmux.enableShellIntegration = true;
     };
-    skim = {
-      enable = true;
-    };
     eza = {
       enable = true;
       enableBashIntegration = true;
