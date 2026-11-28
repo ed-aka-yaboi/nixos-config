@@ -46,6 +46,8 @@ let
     idle = script "idle" [ pkgs.systemd pkgs.jq pkgs.coreutils pkgs.libnotify eww ];
     claude = script "claude-usage" [ pkgs.jq ];
     claude-statusline = script "claude-statusline" [ pkgs.jq pkgs.coreutils ];
+    claude-ask = script "claude-ask" [ eww hyprland pkgs.jq pkgs.coreutils pkgs.util-linux ];
+    claude-ask-hook = script "claude-ask-hook" [ claude-ask hyprland pkgs.jq pkgs.coreutils ];
     battery-notify = script "battery-notify" [ battery pkgs.jq pkgs.libnotify pkgs.coreutils ];
     bar = script "bar" [ eww hyprland pkgs.jq pkgs.socat pkgs.coreutils ];
   };
@@ -65,6 +67,7 @@ let
     bt-menu = getExe scripts.bt-menu;
     popup = getExe scripts.popup;
     audio-menu = getExe scripts.audio-menu;
+    claude-ask = getExe scripts.claude-ask;
   };
 
   colors = config.lib.stylix.colors.withHashtag;
@@ -93,6 +96,18 @@ let
     command = "${config.home.profileDirectory}/bin/claude-statusline";
     refreshInterval = 60;
   };
+
+  # Claude Code's multiple-choice questions (AskUserQuestion) pop up as
+  # claude-ask cards when the user isn't at a terminal; see claude-ask-hook.
+  claudeAskHook = {
+    matcher = "AskUserQuestion";
+    hooks = [{
+      type = "command";
+      # profile path, not the store path: stable across rebuilds
+      command = "${config.home.profileDirectory}/bin/claude-ask-hook";
+      timeout = 1300; # up to 4 questions x 300s each
+    }];
+  };
 in
 {
   home.packages = with pkgs; [
@@ -100,6 +115,8 @@ in
     blueman # middle-click bluetooth (fallback for PIN pairing)
     networkmanagerapplet # middle-click network (nm-connection-editor)
     scripts.claude-statusline
+    scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
+    scripts.claude-ask-hook
   ];
 
   programs.eww.enable = true;
@@ -140,6 +157,27 @@ in
       else
         rm -f "$tmp"
         warnEcho "$settings isn't valid JSON; not setting Claude Code's statusLine"
+      fi
+    fi
+  '';
+
+  # Same merge for the AskUserQuestion hook: replace our entry in
+  # hooks.PreToolUse (matched by command), keep every other hook as it is.
+  home.activation.claudeAskHook = lib.hm.dag.entryAfter [ "claudeStatusline" ] ''
+    settings="$HOME/.claude/settings.json"
+    hook=${lib.escapeShellArg (builtins.toJSON claudeAskHook)}
+    jq() { ${lib.getExe pkgs.jq} "$@"; }
+    merge='(.hooks.PreToolUse // []) as $pre
+      | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])'
+    if [[ -e $settings ]] && ! jq -e --argjson h "$hook" "($merge) == ." "$settings" >/dev/null 2>&1; then
+      tmp=$(mktemp "$settings.XXXXXX")
+      if jq --argjson h "$hook" "$merge" "$settings" >"$tmp"; then
+        chmod --reference="$settings" "$tmp"
+        run mv "$tmp" "$settings"
+        rm -f "$tmp" # only still there in dry-run mode
+      else
+        rm -f "$tmp"
+        warnEcho "$settings isn't valid JSON; not adding the claude-ask hook"
       fi
     fi
   '';

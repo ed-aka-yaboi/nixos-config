@@ -151,6 +151,28 @@
   :namespace "eww-popup"
   (claude-menu))
 
+;; Questions from Claude sessions (`claude-ask`): one card per question,
+;; stacked down the top-right corner, one button per answer. ✕ sends the
+;; question back to the terminal. Overlay layer, so it shows over games.
+(defwindow claude-ask [monitor id title question options y]
+  :monitor monitor
+  :geometry (geometry :x "12px" :y y :width "380px" :anchor "top right")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (box :class "popup claude-ask" :orientation "v" :space-evenly false :spacing 6
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :limit-width 40 :text title)
+      (button :class "ask-dismiss" :tooltip "answer in the terminal instead"
+              :onclick "@claude-ask@ reply ${id} dismiss"
+        "✕"))
+    (label :class "ask-question" :xalign 0 :wrap true :text question)
+    (box :orientation "v" :space-evenly false :spacing 4
+      (for opt in options
+        (button :class "ask-option" :onclick "@claude-ask@ reply ${id} ${opt.i}"
+          (box :orientation "v" :space-evenly false
+            (label :xalign 0 :wrap true :text {opt.label})
+            (label :class "ask-desc" :xalign 0 :wrap true :visible {opt.desc != ""} :text {opt.desc})))))))
+
 ;;; Bar ------------------------------------------------------------------------
 
 (defwidget bar [monitor]
