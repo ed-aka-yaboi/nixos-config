@@ -30,7 +30,6 @@ in
     bat
     claude-code
     codex # overridden above
-    comma
     dig
     direnv
     dust
@@ -78,10 +77,12 @@ in
       };
     };
     command-not-found.enable = false;
+    # database comes prebuilt from the nix-index-database flake input
     nix-index = {
       enable = true;
       enableBashIntegration = true;
     };
+    nix-index-database.comma.enable = true; # `,` wrapped with that database
     starship = {
       enable = true;
     };

@@ -21,10 +21,15 @@
     bqnlsp.url = "sourcehut:~detegr/bqnlsp";
     tree-sitter-bqn.url = "github:shnarazk/tree-sitter-bqn";
     stylix.url = "github:danth/stylix";
+    # weekly prebuilt nix-index database, so `,` and command-not-found are current
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { nixpkgs, home-manager, nixos-hardware, stylix, disko, bqnlsp, tree-sitter-bqn, ... }:
+    { nixpkgs, home-manager, nixos-hardware, stylix, disko, bqnlsp, tree-sitter-bqn, nix-index-database, ... }:
     let
       systemConfigs = import ./systemConfigs.nix;
       options = import ./options.nix;
@@ -33,6 +38,7 @@
       dev_env_hm_mod = { ... }: {
         imports = [
           stylix.homeManagerModules.stylix
+          nix-index-database.homeModules.nix-index
           ./home/terminal.nix
           ./options.nix
           ./system/styling
@@ -64,6 +70,7 @@
                     "${spec.config.user}" = {
                       imports = [
                         ./home
+                        nix-index-database.homeModules.nix-index
                         ({ config, ... }: {
                           imports = [ options ];
                           inherit (spec) config;
