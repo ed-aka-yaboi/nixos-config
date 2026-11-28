@@ -1,0 +1,160 @@
+# Status bar: eww (replaces waybar).
+#
+#   eww.yuck   widgets and layout; every @…@ placeholder in it is replaced with the
+#              store path of the matching script below
+#   eww.scss   styling; the stylix palette is prepended as $base00..$base0F
+#   scripts/   data sources and click actions, one writeShellApplication
+#              each (so they are shellchecked at build time and carry their
+#              own PATH)
+#
+# The eww-bar user service owns the eww daemon and keeps one bar open per
+# monitor. battery-notify sends the low battery notifications.
+#
+# Claude usage: Claude Code's status line input carries the plan rate limits,
+# so `claude-statusline` (installed below) caches them for the bar and prints
+# Claude Code's status line. Activation points Claude Code at it (see
+# home.activation.claudeStatusline).
+{ config, lib, pkgs, ... }:
+let
+  inherit (lib) getExe;
+
+  eww = config.programs.eww.package;
+  hyprland = config.wayland.windowManager.hyprland.package; # for hyprctl
+
+  script = name: runtimeInputs:
+    pkgs.writeShellApplication {
+      inherit name runtimeInputs;
+      text = builtins.readFile (./scripts + "/${name}.sh");
+    };
+
+  scripts = rec {
+    workspaces = script "workspaces" [ hyprland pkgs.jq pkgs.socat ];
+    window = script "window" [ hyprland pkgs.jq pkgs.socat ];
+    volume = script "volume" [ pkgs.wireplumber pkgs.pulseaudio pkgs.coreutils ];
+    brightness = script "brightness" [ pkgs.brightnessctl pkgs.coreutils ];
+    battery = script "battery" [ pkgs.jq ];
+    network = script "network" [ pkgs.networkmanager pkgs.jq pkgs.gnugrep pkgs.coreutils ];
+    bluetooth = script "bluetooth" [ pkgs.bluez pkgs.jq pkgs.gnused pkgs.util-linux eww ];
+    wifi-menu = script "wifi-menu" [
+      pkgs.networkmanager pkgs.jq pkgs.gawk pkgs.gnugrep pkgs.coreutils pkgs.util-linux eww
+    ];
+    bt-menu = script "bt-menu" [
+      bluetooth pkgs.bluez pkgs.jq pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils pkgs.util-linux eww
+    ];
+    audio-menu = script "audio-menu" [ pkgs.pulseaudio pkgs.wireplumber pkgs.jq pkgs.coreutils ];
+    popup = script "popup" [ wifi-menu hyprland pkgs.jq pkgs.gawk pkgs.util-linux pkgs.coreutils eww ];
+    idle = script "idle" [ pkgs.systemd pkgs.jq pkgs.coreutils pkgs.libnotify eww ];
+    claude = script "claude-usage" [ pkgs.jq ];
+    claude-statusline = script "claude-statusline" [ pkgs.jq pkgs.coreutils ];
+    battery-notify = script "battery-notify" [ battery pkgs.jq pkgs.libnotify pkgs.coreutils ];
+    bar = script "bar" [ eww hyprland pkgs.jq pkgs.socat pkgs.coreutils ];
+  };
+
+  yuck = pkgs.replaceVars ./eww.yuck {
+    eww = getExe eww;
+    workspaces = getExe scripts.workspaces;
+    window = getExe scripts.window;
+    volume = getExe scripts.volume;
+    brightness = getExe scripts.brightness;
+    battery = getExe scripts.battery;
+    network = getExe scripts.network;
+    bluetooth = getExe scripts.bluetooth;
+    idle = getExe scripts.idle;
+    claude = getExe scripts.claude;
+    wifi-menu = getExe scripts.wifi-menu;
+    bt-menu = getExe scripts.bt-menu;
+    popup = getExe scripts.popup;
+    audio-menu = getExe scripts.audio-menu;
+  };
+
+  colors = config.lib.stylix.colors.withHashtag;
+  palette = lib.concatMapStrings (n: "$" + n + ": ${colors.${n}};\n") [
+    "base00" "base01" "base02" "base03" "base04" "base05" "base06" "base07"
+    "base08" "base09" "base0A" "base0B" "base0C" "base0D" "base0E" "base0F"
+  ];
+  scss = pkgs.writeText "eww.scss" (''
+    ${palette}
+    $mono: "${config.stylix.fonts.monospace.name}";
+    $font-size: ${toString config.stylix.fonts.sizes.desktop}pt;
+  '' + builtins.readFile ./eww.scss);
+
+  # ~/.config/eww is this whole directory, so the daemon and every `eww`
+  # command in the yuck agree on the config dir (and so on the socket).
+  ewwConfig = pkgs.linkFarm "eww-config" {
+    "eww.yuck" = yuck;
+    "eww.scss" = scss;
+  };
+
+  graphical = "graphical-session.target";
+
+  claudeStatusLine = {
+    type = "command";
+    # profile path, not the store path: stable across rebuilds
+    command = "${config.home.profileDirectory}/bin/claude-statusline";
+    refreshInterval = 60;
+  };
+in
+{
+  home.packages = with pkgs; [
+    pavucontrol # middle-click volume
+    blueman # middle-click bluetooth (fallback for PIN pairing)
+    networkmanagerapplet # middle-click network (nm-connection-editor)
+    scripts.claude-statusline
+  ];
+
+  programs.eww.enable = true;
+  xdg.configFile."eww".source = ewwConfig;
+
+  systemd.user.services.eww-bar = {
+    Unit = {
+      Description = "eww status bar";
+      PartOf = [ graphical ];
+      After = [ graphical ];
+      X-Restart-Triggers = [ "${ewwConfig}" ];
+    };
+    Service = {
+      ExecStart = getExe scripts.bar;
+      Restart = "always";
+      RestartSec = 2;
+    };
+    Install.WantedBy = [ graphical ];
+  };
+
+  # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
+  # there), so managing the file would make it read-only. Merge just the
+  # statusLine key in instead, leaving everything else alone.
+  home.activation.claudeStatusline = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    settings="$HOME/.claude/settings.json"
+    statusLine=${lib.escapeShellArg (builtins.toJSON claudeStatusLine)}
+    jq() { ${lib.getExe pkgs.jq} "$@"; }
+    run mkdir -p "$HOME/.claude"
+    if [[ ! -e $settings ]]; then
+      run sh -c 'echo "{}" > "$1"' _ "$settings"
+    fi
+    if ! jq -e --argjson sl "$statusLine" '.statusLine == $sl' "$settings" >/dev/null 2>&1; then
+      tmp=$(mktemp "$settings.XXXXXX")
+      if jq --argjson sl "$statusLine" '.statusLine = $sl' "$settings" >"$tmp"; then
+        chmod --reference="$settings" "$tmp"
+        run mv "$tmp" "$settings"
+        rm -f "$tmp" # only still there in dry-run mode
+      else
+        rm -f "$tmp"
+        warnEcho "$settings isn't valid JSON; not setting Claude Code's statusLine"
+      fi
+    fi
+  '';
+
+  systemd.user.services.battery-notify = lib.mkIf config.hasBattery {
+    Unit = {
+      Description = "Low battery notifications (10%, then 5% to 1%)";
+      PartOf = [ graphical ];
+      After = [ graphical ];
+    };
+    Service = {
+      ExecStart = getExe scripts.battery-notify;
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install.WantedBy = [ graphical ];
+  };
+}

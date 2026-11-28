@@ -1,0 +1,624 @@
+// eww bar styling: flat, monospace, terminal-ish.
+//
+// default.nix prepends the stylix base16 palette ($base00..$base0F) plus $mono
+// (stylix monospace font) and $font-size. The neutral tones do almost all the
+// work; the accents only show up when something wants attention.
+
+$bg: $base00;
+$line: $base01; // hairlines, hover
+$dim: $base02; // borders, empty meters
+$muted: $base03; // icons, secondary text
+$sub: $base04; // values, slider fills
+$fg: $base05;
+$bright: $base07;
+$red: $base08;
+$yellow: $base0A;
+$green: $base0B;
+
+
+// Throw away the GTK theme; everything below is explicit.
+* {
+  all: unset;
+}
+
+window,
+tooltip {
+  font-family: $mono, "JetBrainsMono Nerd Font Mono", monospace;
+  font-size: $font-size; // same as waybar (stylix desktop size)
+  color: $fg;
+}
+
+window {
+  background-color: transparent;
+}
+
+tooltip {
+  background-color: $bg;
+  border: 1px solid $dim;
+  padding: 6px 10px;
+}
+
+// ---------------------------------------------------------------------------
+// Bar
+
+.bar {
+  background-color: $bg;
+  border-bottom: 1px solid $line;
+}
+
+.seg {
+  padding: 0 7px;
+  border-left: 1px solid $line;
+}
+
+button {
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+button.seg:hover,
+.seg button:hover {
+  background-color: $line;
+  color: $bright;
+}
+
+.icon {
+  color: $muted;
+}
+
+// bold icons in the bar. Not font-weight: the Nerd Font's bold face carries
+// the same icon glyphs as the regular one, so that changes nothing. A 1px
+// shadow in the icon's own colour thickens every stroke instead.
+.bar .icon {
+  text-shadow: 1px 0 0 currentColor;
+}
+
+.value {
+  color: $fg;
+}
+
+// workspaces: dim numbers, the focused one bright and underlined
+.ws {
+  padding: 0 10px;
+  color: $muted;
+  border-bottom: 2px solid transparent;
+
+  &.shown {
+    color: $fg;
+  }
+
+  &.focused {
+    color: $bright;
+    background-color: $line;
+    border-bottom-color: $sub;
+  }
+
+  // a window there wants attention (cleared once you look)
+  &.urgent {
+    color: $red;
+    border-bottom-color: $red;
+  }
+
+  &:hover {
+    color: $bright;
+  }
+}
+
+// room around the title, so the bar doesn't read as one long run of text
+.window {
+  padding: 0 40px;
+
+  .icon {
+    color: $muted;
+  }
+
+  .title {
+    color: $fg;
+  }
+}
+
+.clock {
+  padding: 0 12px;
+
+  .date {
+    color: $sub;
+  }
+
+  .time-icon {
+    margin-left: 6px;
+  }
+
+  .time {
+    color: $fg;
+  }
+}
+
+// idle inhibitor: quiet when off, unmissable when on
+.idle {
+  &.off .icon {
+    color: $muted;
+  }
+
+  &.on {
+    color: $yellow;
+    font-weight: bold;
+    border-bottom: 2px solid $yellow;
+
+    .icon {
+      color: $yellow;
+    }
+  }
+
+  // fixed width, so the bar doesn't reflow every minute of the countdown
+  .remaining {
+    min-width: 3em; // "23:59"
+  }
+}
+
+.level .timeout {
+  min-width: 4.5em;
+}
+
+.claude,
+.usage {
+  .meter-fill {
+    color: $sub;
+  }
+
+  .meter-empty {
+    color: $dim;
+  }
+
+  .pct {
+    color: $fg;
+  }
+
+  &.warn {
+    .meter-fill,
+    .pct {
+      color: $yellow;
+    }
+  }
+
+  &.crit {
+    .meter-fill,
+    .pct {
+      color: $red;
+    }
+  }
+
+  &.none .pct {
+    color: $muted;
+  }
+}
+
+.usage .line-key {
+  min-width: 4.5em;
+  color: $muted;
+}
+
+
+.volume.muted .value {
+  color: $muted;
+}
+
+.network {
+  &.disconnected,
+  &.connecting,
+  &.off {
+    .icon,
+    .value {
+      color: $muted;
+    }
+  }
+}
+
+.bluetooth {
+  &.connected .icon {
+    color: $fg;
+  }
+}
+
+.battery {
+  &.low {
+    .icon,
+    .value {
+      color: $yellow;
+    }
+  }
+
+  &.critical {
+    .icon,
+    .value {
+      color: $red;
+      animation: blink 1.2s steps(1) infinite;
+    }
+  }
+}
+
+@keyframes blink {
+  0% {
+    color: $red;
+  }
+  50% {
+    color: $bg;
+  }
+  100% {
+    color: $red;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sliders: a solid track and a knob big enough to grab
+
+scale {
+  margin: 0 6px;
+  padding: 6px 0; // taller hit area than the track itself
+
+  trough {
+    min-height: 6px;
+    min-width: 110px;
+    border-radius: 3px;
+    background-color: $dim;
+  }
+
+  highlight {
+    border-radius: 3px;
+    background-color: $sub;
+  }
+
+  slider {
+    min-width: 16px;
+    min-height: 16px;
+    margin: -6px;
+    border-radius: 3px;
+    border: 2px solid $bg;
+    background-color: $fg;
+  }
+
+  &:hover slider {
+    background-color: $bright;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dropdowns
+
+.popup {
+  background-color: $bg;
+  border: 1px solid $dim;
+  border-top: none;
+  padding: 10px 12px 12px 12px;
+}
+
+.menu-header {
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid $line;
+}
+
+.menu-title {
+  color: $fg;
+  font-weight: bold;
+}
+
+.menu-btn {
+  color: $sub;
+  padding: 0 6px;
+
+  &:hover {
+    color: $bright;
+    background-color: $line;
+  }
+
+  &.busy {
+    color: $yellow;
+    animation: pulse 1s steps(2) infinite;
+  }
+}
+
+@keyframes pulse {
+  0% {
+    color: $yellow;
+  }
+  50% {
+    color: $dim;
+  }
+  100% {
+    color: $yellow;
+  }
+}
+
+.switch {
+  padding: 0 6px;
+  border: 1px solid $dim;
+  color: $muted;
+
+  &.on {
+    color: $bright;
+    border-color: $sub;
+  }
+
+  &:hover {
+    background-color: $line;
+  }
+}
+
+.menu-section {
+  color: $muted;
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid $line;
+}
+
+.menu-empty {
+  color: $muted;
+  padding: 4px 8px;
+}
+
+.row {
+  padding: 3px 8px;
+  border-left: 2px solid transparent;
+
+  &:hover {
+    background-color: $line;
+  }
+
+  &.active {
+    border-left-color: $sub;
+
+    .row-name {
+      color: $bright;
+      font-weight: bold;
+    }
+  }
+
+  &.unavailable {
+    .row-icon,
+    .row-name {
+      color: $dim;
+    }
+
+    &:hover {
+      background-color: transparent;
+    }
+  }
+}
+
+.row-icon {
+  color: $muted;
+}
+
+.row-name {
+  color: $fg;
+}
+
+.row-tag,
+.row-lock {
+  color: $muted;
+}
+
+.row-action {
+  color: $muted;
+  padding: 0 8px;
+
+  &:hover {
+    color: $red;
+  }
+}
+
+// output / input summary lines
+.line {
+  padding: 3px 8px;
+
+  &:hover {
+    background-color: $line;
+  }
+
+  .line-key {
+    min-width: 4.5em;
+    color: $muted;
+  }
+
+  .line-value {
+    color: $fg;
+  }
+
+  &.muted .mic {
+    color: $red;
+  }
+}
+
+.level {
+  padding: 3px 8px;
+
+  .mute-btn {
+    color: $sub;
+    padding: 0 2px;
+
+    &:hover {
+      color: $bright;
+    }
+  }
+
+  .pct {
+    min-width: 3em;
+    color: $fg;
+  }
+
+  &.muted {
+    .mute-btn,
+    .pct {
+      color: $muted;
+    }
+
+    highlight {
+      background-color: $dim;
+    }
+  }
+
+  &.mic.muted .mute-btn {
+    color: $red;
+  }
+}
+
+.mute-btn.mic {
+  color: $muted;
+
+  &:hover {
+    color: $bright;
+  }
+}
+
+.mixer {
+  margin: 2px 0 4px 16px;
+  padding-left: 8px;
+  border-left: 1px solid $line;
+}
+
+.app {
+  padding-top: 4px;
+
+  .app-icon {
+    color: $muted;
+  }
+
+  .app-name {
+    color: $fg;
+  }
+
+  .app-media {
+    color: $muted;
+  }
+
+  &.muted {
+    .app-name,
+    .mute-btn,
+    .pct {
+      color: $muted;
+    }
+
+    highlight {
+      background-color: $dim;
+    }
+  }
+}
+
+.form {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid $line;
+}
+
+.form-title {
+  color: $fg;
+}
+
+.form-row {
+  margin-top: 6px;
+}
+
+.field {
+  border: 1px solid $dim;
+  padding: 4px 8px;
+}
+
+.field-key {
+  min-width: 4em;
+  color: $muted;
+}
+
+.field-input {
+  color: $bright;
+  caret-color: $bright;
+
+  selection {
+    background-color: $sub;
+    color: $bg;
+  }
+}
+
+.chip {
+  border: 1px solid $dim;
+  padding: 1px 8px;
+  color: $sub;
+
+  &:hover {
+    border-color: $sub;
+    color: $bright;
+  }
+}
+
+.btn {
+  border: 1px solid $dim;
+  padding: 2px 10px;
+  color: $sub;
+
+  &:hover {
+    background-color: $line;
+    color: $bright;
+  }
+
+  &.primary {
+    border-color: $sub;
+    color: $bright;
+  }
+}
+
+.menu-status {
+  margin-top: 6px;
+  padding: 2px 8px;
+
+  &.busy {
+    color: $yellow;
+  }
+
+  &.ok {
+    color: $green;
+  }
+
+  &.error {
+    color: $red;
+  }
+}
+
+scrollbar slider {
+  min-width: 3px;
+  background-color: $dim;
+}
+
+// ---------------------------------------------------------------------------
+// Calendar
+
+calendar {
+  margin-top: 8px;
+  padding: 2px;
+  color: $fg;
+
+  &.header {
+    color: $fg;
+    font-weight: bold;
+  }
+
+  &.button {
+    color: $sub;
+
+    &:hover {
+      color: $bright;
+    }
+  }
+
+  &.highlight {
+    color: $muted;
+  }
+
+  &:indeterminate {
+    color: $dim;
+  }
+
+  // today
+  &:selected {
+    background-color: $fg;
+    color: $bg;
+    font-weight: bold;
+  }
+}

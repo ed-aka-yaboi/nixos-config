@@ -31,10 +31,11 @@
              :scale 1})
 
 ;;; Autostart (replaces exec-once) --------------------------------------------
+;; The bar (eww) is a systemd user service bound to graphical-session.target,
+;; see home/wm/hyprland/eww.
 
 (hl.on "hyprland.start"
        (fn []
-         (hl.exec_cmd (app "waybar"))
          (hl.exec_cmd (app "hypridle"))))
 
 ;;; Environment ---------------------------------------------------------------

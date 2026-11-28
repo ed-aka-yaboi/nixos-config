@@ -1,0 +1,603 @@
+;; eww status bar (replaces waybar).
+;;
+;; Built by default.nix: every @…@ placeholder below is replaced with the store
+;; path of the matching script in scripts/. GUI apps are started with
+;; `uwsm app` so they get their own systemd scope instead of the bar's.
+;;
+;; eww quirks this file works around (checked against the eww source):
+;; - A widget whose :visible is false when its window is created may never show
+;;   again (containers' children never do; labels inside a revealer that was
+;;   closed at creation don't either), so nothing uses :visible: everything that
+;;   comes and goes is a (revealer) with a 0ms slide.
+;; - (for ...) rebuilds every row on every update of its variable, even an
+;;   identical one, so the dropdown data comes from listeners that print only
+;;   when something changed, and slider levels live apart from the lists.
+;; - `{}` in a command is pasted in unquoted, and "\n" in a string is just "n".
+
+;;; Data -----------------------------------------------------------------------
+
+(deflisten workspaces :initial "{}"
+  "@workspaces@ listen")
+
+(deflisten active_window
+  :initial "{\"title\":\"\",\"class\":\"\",\"icon\":\"\"}"
+  "@window@")
+
+(deflisten volume
+  :initial "{\"volume\":0,\"muted\":false,\"icon\":\"󰕾\"}"
+  "@volume@ listen")
+
+(deflisten brightness
+  :initial "{\"available\":false,\"percent\":0,\"icon\":\"󰃠\"}"
+  "@brightness@ listen")
+
+(defpoll battery :interval "10s"
+  :initial "{\"available\":false,\"capacity\":0,\"state\":\"\",\"icon\":\"\",\"tooltip\":\"\"}"
+  "@battery@")
+
+(defpoll network :interval "5s"
+  :initial "{\"state\":\"disconnected\",\"icon\":\"󰤮\",\"text\":\"\",\"tooltip\":\"\"}"
+  "@network@")
+
+(defpoll bluetooth :interval "5s"
+  :initial "{\"available\":false,\"state\":\"\",\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
+  "@bluetooth@ status")
+
+(defpoll idle_inhibit :interval "10s"
+  :initial "{\"active\":false,\"halves\":12,\"timeout\":\"6h\",\"remaining\":\"\",\"short\":\"\",\"icon\":\"󰛊\",\"tooltip\":\"\"}"
+  "@idle@ status")
+
+(defpoll claude :interval "30s"
+  :initial "{\"available\":false,\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\",\"tooltip\":\"\"}"
+  "@claude@")
+
+;; Dropdowns. Their listeners only run while the dropdown is open; the scripts
+;; also push values (and status messages) with `eww update` right after an
+;; action. The *_show_* flags reveal the detail sections on hover; they stay
+;; revealed until the dropdown closes (collapsing on every edge crossing made
+;; the dropdown jump around under the pointer).
+
+;; Wi-Fi
+(defvar wifi_scanning false)
+(defvar wifi_show_list false)
+(defvar wifi_form "{\"id\":\"\",\"ssid\":\"\",\"kind\":\"\",\"uuid\":\"\",\"identity\":\"\",\"domain\":\"\"}")
+(defvar wifi_eap "PEAP · MSCHAPv2")
+(defvar wifi_status "{\"kind\":\"\",\"text\":\"\"}")
+(deflisten wifi_list
+  :initial "{\"device\":true,\"enabled\":true,\"connected\":false,\"current\":{\"id\":\"\",\"ssid\":\"\",\"icon\":\"󰤮\",\"tag\":\"\",\"lock\":\"\",\"tooltip\":\"\"},\"networks\":[],\"others\":[],\"saved\":[]}"
+  "@wifi-menu@ watch")
+
+;; Bluetooth
+(defvar bt_show_all false)
+(defvar bt_status "{\"kind\":\"\",\"text\":\"\"}")
+(deflisten bt_list
+  :initial "{\"available\":true,\"powered\":false,\"scanning\":false,\"paired\":[],\"connected\":[],\"others\":[],\"found\":[]}"
+  "@bt-menu@ watch")
+
+;; Sound
+(defvar audio_show_apps false)
+(defvar audio_show_outputs false)
+(defvar audio_show_inputs false)
+(deflisten audio_sinks :initial "{\"current\":\"\",\"list\":[]}" "@audio-menu@ watch sinks")
+(deflisten audio_sources :initial "{\"current\":\"\",\"list\":[]}" "@audio-menu@ watch sources")
+(deflisten audio_mic :initial "{\"volume\":0,\"muted\":false,\"icon\":\"󰍬\"}" "@audio-menu@ watch mic")
+(deflisten audio_apps :initial "[]" "@audio-menu@ watch apps")
+(deflisten audio_levels :initial "{}" "@audio-menu@ watch levels")
+
+;;; Windows --------------------------------------------------------------------
+
+(defwindow bar [monitor]
+  :monitor monitor
+  :geometry (geometry :x "0px" :y "0px" :width "100%" :height "36px" :anchor "top center")
+  :stacking "fg"
+  :exclusive true
+  :namespace "eww-bar"
+  (bar :monitor monitor))
+
+;; Dropdowns sit on the overlay layer, flush with the bar, centred under the
+;; pointer (`popup` works out x).
+(defwindow wifi-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :focusable "ondemand" ; so the password field can take the keyboard
+  :namespace "eww-popup"
+  (wifi-menu))
+
+(defwindow bt-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (bt-menu))
+
+(defwindow audio-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (audio-menu))
+
+(defwindow idle-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (idle-menu))
+
+(defwindow brightness-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (brightness-menu))
+
+(defwindow calendar [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (dropdown :width 360
+    (box :class "menu-header" :space-evenly false
+      (label :class "menu-title" :hexpand true :xalign 0
+             :text {formattime(EWW_TIME, "%A %-d %B %Y")}))
+    ;; opens on the current month with today selected (highlighted)
+    (calendar :class "cal" :show-week-numbers true)))
+
+(defwindow claude-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (claude-menu))
+
+;;; Bar ------------------------------------------------------------------------
+
+(defwidget bar [monitor]
+  (centerbox :class "bar"
+    (box :class "left" :halign "start" :space-evenly false
+      (workspace-strip :monitor monitor))
+    (box :class "center" :halign "center" :space-evenly false
+      (active-window))
+    (box :class "right" :halign "end" :space-evenly false
+      (claude-usage :monitor monitor)
+      (battery-status)
+      (volume-control :monitor monitor)
+      (brightness-control :monitor monitor)
+      (idle-toggle :monitor monitor)
+      (bluetooth-status :monitor monitor)
+      (network-status :monitor monitor)
+      (clock :monitor monitor))))
+
+;; Like waybar: only the workspaces that exist on this monitor.
+(defwidget workspace-strip [monitor]
+  (eventbox :onscroll "@workspaces@ scroll {}"
+    (box :class "workspaces" :space-evenly false
+      (for ws in {workspaces?.[monitor] ?: []}
+        (button :class "ws ${ws.shown ? 'shown' : ''} ${ws.focused ? 'focused' : ''} ${ws.urgent ? 'urgent' : ''}"
+                :tooltip "workspace ${ws.id} · ${ws.windows} window${ws.windows == 1 ? '' : 's'}"
+                :onclick "@workspaces@ focus ${ws.id}"
+          "${ws.id}")))))
+
+(defwidget active-window []
+  (revealer :reveal {active_window.title != ""} :transition "crossfade" :duration "150ms"
+    (box :class "window" :space-evenly false :spacing 8
+         :tooltip {active_window.title}
+      (label :class "icon" :text {active_window.icon})
+      (label :class "title" :limit-width 40 :text {active_window.title}))))
+
+(defwidget clock [monitor]
+  (eventbox :onhover "@popup@ hover calendar ${monitor}"
+            :onhoverlost "@popup@ leave"
+    (button :class "seg clock" :timeout "3s"
+            :onclick "@popup@ open calendar ${monitor}"
+      (box :space-evenly false :spacing 6
+        (label :class "icon" :text "󰃭")
+        (label :class "date" :text {formattime(EWW_TIME, "%d-%m")})
+        (label :class "icon time-icon" :text "󰅐")
+        (label :class "time" :text {formattime(EWW_TIME, "%H.%M")})))))
+
+;; Click toggles; hover opens a dropdown with the auto-off timeout slider.
+;; (An inline slider made the bar change width while dragging, squeezing the
+;; neighbours and moving the slider under the pointer.)
+(defwidget idle-toggle [monitor]
+  (eventbox :onhover "@popup@ hover idle-menu ${monitor}"
+            :onhoverlost "@popup@ leave"
+    (button :class "seg idle ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
+            :onclick "@idle@ toggle"
+      (box :space-evenly false :spacing 6
+        ;; while on: a pie that empties as the time runs out, and h:mm left
+        (label :class "icon" :text {idle_inhibit.icon})
+        (revealer :reveal {idle_inhibit.active} :transition "slideleft" :duration "0ms"
+          (label :class "remaining" :xalign 0
+                 :text {idle_inhibit.short}))))))
+
+(defwidget claude-usage [monitor]
+  (eventbox :onhover "@popup@ hover claude-menu ${monitor}"
+            :onhoverlost "@popup@ leave"
+    (box :class "seg claude ${claude.level}" :space-evenly false :spacing 6
+      (label :class "icon" :text {claude.icon}) ; 5h / 7d: which limit the number is
+      (label :class "pct" :text {claude.text}))))
+
+(defwidget volume-control [monitor]
+  (eventbox :onscroll "@volume@ {}"
+            :onhover "@popup@ hover audio-menu ${monitor}"
+            :onhoverlost "@popup@ leave"
+    (button :class "seg volume ${volume.muted ? 'muted' : ''}" :timeout "3s"
+            :onclick "@popup@ open audio-menu ${monitor}"
+            :onrightclick "@volume@ mute"
+            :onmiddleclick "uwsm app -- pavucontrol &"
+      (box :space-evenly false :spacing 6
+        (label :class "icon" :text {volume.icon})
+        (label :class "value" :text {volume.muted ? "mute" : "${volume.volume}%"})))))
+
+(defwidget brightness-control [monitor]
+  (revealer :reveal {brightness.available} :transition "slideleft" :duration "0ms"
+    (eventbox :onscroll "@brightness@ {}"
+              :onhover "@popup@ hover brightness-menu ${monitor}"
+              :onhoverlost "@popup@ leave"
+      (button :class "seg brightness" :timeout "3s"
+              :onclick "@popup@ open brightness-menu ${monitor}"
+        (box :space-evenly false :spacing 6
+          (label :class "icon" :text {brightness.icon})
+          (label :class "value" :text "${brightness.percent}%"))))))
+
+(defwidget bluetooth-status [monitor]
+  (revealer :reveal {bluetooth.available} :transition "slideleft" :duration "0ms"
+    (eventbox :onhover "@popup@ hover bt-menu ${monitor}"
+              :onhoverlost "@popup@ leave"
+      (button :class "seg bluetooth ${bluetooth.state}" :timeout "5s"
+              :onclick "@popup@ open bt-menu ${monitor}"
+              :onrightclick "@bluetooth@ toggle"
+              :onmiddleclick "uwsm app -- blueman-manager &"
+        (box :space-evenly false :spacing 6
+          (label :class "icon" :text {bluetooth.icon})
+          (revealer :reveal {bluetooth.text != ""} :transition "slideleft" :duration "0ms"
+            (label :class "value"
+                   :limit-width 14 :text {bluetooth.text})))))))
+
+(defwidget network-status [monitor]
+  (eventbox :onhover "@popup@ hover wifi-menu ${monitor}"
+            :onhoverlost "@popup@ leave"
+    (button :class "seg network ${network.state}" :timeout "3s"
+            :onclick "@popup@ open wifi-menu ${monitor}"
+            :onrightclick "uwsm app -- ghostty -e nmtui &"
+            :onmiddleclick "uwsm app -- nm-connection-editor &"
+      (box :space-evenly false :spacing 6
+        (label :class "icon" :text {network.icon})
+        (revealer :reveal {network.text != ""} :transition "slideleft" :duration "0ms"
+          (label :class "value"
+                 :limit-width 14 :text {network.text}))))))
+
+(defwidget battery-status []
+  (revealer :reveal {battery.available} :transition "slideleft" :duration "0ms"
+    (box :class "seg battery ${battery.state}" :space-evenly false :spacing 6
+         :tooltip {battery.tooltip}
+      (label :class "icon" :text {battery.icon})
+      (label :class "value" :text "${battery.capacity}%"))))
+
+;;; Dropdowns ------------------------------------------------------------------
+
+;; Every dropdown keeps itself open while the pointer is on it and closes
+;; shortly after the pointer leaves (see `popup`).
+(defwidget dropdown [width]
+  (eventbox :onhover "@popup@ keep" :onhoverlost "@popup@ leave"
+    (box :class "popup menu" :orientation "v" :space-evenly false :spacing 4 :width width
+      (children))))
+
+(defwidget menu-status [status]
+  (revealer :reveal {status.text != ""} :transition "slidedown" :duration "0ms"
+    (label :class "menu-status ${status.kind}"
+           :xalign 0 :wrap true :text {status.text})))
+
+;; Idle inhibitor: on/off and how long it stays on (2..48 half-hours = 1h-24h).
+(defwidget idle-menu []
+  (dropdown :width 360
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :text "idle inhibitor")
+      (button :class "switch ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
+              :tooltip {idle_inhibit.active ? "let the screen dim, lock and sleep" : "keep the screen awake"}
+              :onclick "@idle@ toggle"
+        {idle_inhibit.active ? "on" : "off"}))
+    (label :class "menu-empty" :xalign 0
+           :text {idle_inhibit.active ? "awake · ${idle_inhibit.remaining} left" : "off · screen sleeps as usual"})
+    (box :class "level" :space-evenly false :spacing 8
+      (label :class "line-key" :text "auto-off")
+      (scale :class "slider" :hexpand true :min 2 :max 49 :round-digits 0 :timeout "2s"
+             :value {idle_inhibit.halves}
+             :onchange "@idle@ set {}")
+      (label :class "pct timeout" :xalign 1 :text {idle_inhibit.timeout}))))
+
+;; Claude plan usage: both windows with meters and when they reset.
+(defwidget claude-menu []
+  (dropdown :width 360
+    (box :class "menu-header" :space-evenly false
+      (label :class "menu-title" :hexpand true :xalign 0 :text "claude"))
+    (box :class "usage ${claude.level}" :orientation "v" :space-evenly false :spacing 2
+      (box :class "level" :space-evenly false :spacing 8
+        (label :class "line-key" :xalign 0 :text "5h")
+        (box :class "meter" :hexpand true :space-evenly false
+          (label :class "meter-fill" :text {claude.five_fill})
+          (label :class "meter-empty" :text {claude.five_empty}))
+        (label :class "pct" :xalign 1 :text "${claude.five}%"))
+      (label :class "menu-empty" :xalign 0 :text {claude.five_reset})
+      (box :class "level" :space-evenly false :spacing 8
+        (label :class "line-key" :xalign 0 :text "7d")
+        (box :class "meter" :hexpand true :space-evenly false
+          (label :class "meter-fill" :text {claude.week_fill})
+          (label :class "meter-empty" :text {claude.week_empty}))
+        (label :class "pct" :xalign 1 :text "${claude.week}%"))
+      (label :class "menu-empty" :xalign 0 :text {claude.week_reset}))
+    (label :class "menu-status" :xalign 0 :text {claude.updated})))
+
+;; Brightness
+(defwidget brightness-menu []
+  (dropdown :width 300
+    (box :class "menu-header" :space-evenly false
+      (label :class "menu-title" :hexpand true :xalign 0 :text "brightness"))
+    (box :class "level" :space-evenly false :spacing 8
+      (label :class "mute-btn" :text {brightness.icon})
+      (scale :class "slider" :hexpand true :min 1 :max 101 :round-digits 0
+             :value {brightness.percent}
+             :onchange "@brightness@ set {}")
+      (label :class "pct" :xalign 1 :text "${brightness.percent}%"))))
+
+;; Wi-Fi: the current network; hover it for the others.
+(defwidget wifi-menu []
+  (dropdown :width 400
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :text "wi-fi")
+      (button :class "menu-btn ${wifi_scanning ? 'busy' : ''}" :tooltip "scan again"
+              :onclick "@wifi-menu@ scan"
+        "󰑐")
+      (button :class "switch ${wifi_list.enabled ? 'on' : 'off'}" :timeout "5s"
+              :tooltip {wifi_list.enabled ? "turn wi-fi off" : "turn wi-fi on"}
+              :onclick "@wifi-menu@ radio"
+        {wifi_list.enabled ? "on" : "off"}))
+    (eventbox :onhover "@eww@ update wifi_show_list=true"
+      (box :orientation "v" :space-evenly false
+        (box :class "row ${wifi_list.connected ? 'active' : ''}" :space-evenly false
+          (button :class "row-main" :hexpand true :timeout "2s"
+                  :tooltip {wifi_list.connected ? wifi_list.current.tooltip : "hover for networks"}
+                  :onclick "@eww@ update wifi_show_list=true"
+                  :onrightclick "@wifi-menu@ forget ${wifi_list.current.id}"
+            (box :space-evenly false :spacing 10
+              (label :class "row-icon" :text {wifi_list.current.icon})
+              (label :class "row-name" :hexpand true :xalign 0 :limit-width 24
+                     :text {wifi_list.connected ? wifi_list.current.ssid
+                            : !wifi_list.device ? "no wi-fi adapter"
+                            : !wifi_list.enabled ? "wi-fi is off" : "not connected"})
+              (revealer :reveal {wifi_list.connected} :transition "slideleft" :duration "0ms"
+                (label :class "row-tag" :text "connected"))))
+          (revealer :reveal {wifi_list.connected} :transition "slideleft" :duration "0ms"
+            (button :class "row-action" :timeout "2s" :tooltip "disconnect"
+                    :onclick "@wifi-menu@ disconnect"
+              "󰌸")))
+        (revealer :reveal {wifi_show_list || wifi_form.ssid != ""}
+                  :transition "slidedown" :duration "150ms"
+          (box :orientation "v" :space-evenly false
+            (label :class "menu-section" :xalign 0
+                   :text {wifi_scanning ? "networks · scanning…" : "networks"})
+            (scroll :class "menu-list" :vscroll true :hscroll false :height 220
+              (box :orientation "v" :space-evenly false
+                (revealer :reveal {arraylength(wifi_list.others) == 0} :transition "slidedown" :duration "0ms"
+                  (label :class "menu-empty" :xalign 0
+                         :text {wifi_scanning ? "scanning…" : "nothing else in range"}))
+                (box :orientation "v" :space-evenly false
+                  (for net in {wifi_list.others}
+                    (wifi-row :net net)))
+                (revealer :reveal {arraylength(wifi_list.saved) > 0} :transition "slidedown" :duration "0ms"
+                  (label :class "menu-section" :xalign 0
+                         :text "saved · not in range"))
+                (box :orientation "v" :space-evenly false
+                  (for net in {wifi_list.saved}
+                    (wifi-row :net net)))))))))
+    (revealer :reveal {wifi_form.ssid != ""} :transition "slidedown" :duration "150ms"
+      (wifi-form))
+    (menu-status :status wifi_status)))
+
+(defwidget wifi-row [net]
+  (button :class "row" :timeout "2s"
+          :tooltip {net.tooltip}
+          :onclick "@wifi-menu@ select ${net.id}"
+          :onrightclick "@wifi-menu@ forget ${net.id}"
+    (box :space-evenly false :spacing 10
+      (label :class "row-icon" :text {net.icon})
+      (label :class "row-name" :hexpand true :xalign 0 :limit-width 22 :text {net.ssid})
+      (revealer :reveal {net.tag != ""} :transition "slideleft" :duration "0ms"
+        (label :class "row-tag" :text {net.tag}))
+      (revealer :reveal {net.lock != ""} :transition "slideleft" :duration "0ms"
+        (label :class "row-lock" :text {net.lock})))))
+
+;; The heredoc terminators must stay at the start of their lines: input values
+;; reach the script on stdin through a quoted heredoc, so quotes, $, spaces...
+;; in a password arrive intact. (One thing eww itself mangles before the shell
+;; sees it: the literal text "{0}" in a value, which eww expands again.)
+(defwidget wifi-form []
+  (box :class "form" :orientation "v" :space-evenly false
+    (label :class "form-title" :xalign 0 :limit-width 34
+           :text "${wifi_form.kind == 'eap' ? 'sign in to' : 'password for'} ${wifi_form.ssid}")
+    (revealer :reveal {wifi_form.kind == "eap"} :transition "slidedown" :duration "150ms"
+      (box :class "field form-row" :space-evenly false :spacing 8
+        (label :class "field-key" :text "user")
+        (input :class "field-input" :hexpand true
+               :value {wifi_form.identity}
+               :onchange "@wifi-menu@ remember identity <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__"
+               :onaccept "@wifi-menu@ connect identity <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__")))
+    ;; optional: the network's certificate domain (e.g. corp.example.com). Set,
+    ;; the server must prove it is that network; empty, nothing is checked.
+    (revealer :reveal {wifi_form.kind == "eap"} :transition "slidedown" :duration "150ms"
+      (box :class "field form-row" :space-evenly false :spacing 8
+           :tooltip "optional: the network's certificate domain, e.g. corp.example.com
+set it and only the real network gets your password"
+        (label :class "field-key" :text "domain")
+        (input :class "field-input" :hexpand true
+               :value {wifi_form.domain}
+               :onchange "@wifi-menu@ remember domain <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__"
+               :onaccept "@wifi-menu@ connect domain <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__")))
+    (box :class "field form-row" :space-evenly false :spacing 8
+      (label :class "field-key" :text "pass")
+      (input :class "field-input" :hexpand true :password true
+             :value {wifi_form.id == "" ? "" : ""} ; cleared whenever the form changes
+             :onchange "@wifi-menu@ remember password <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__"
+             :onaccept "@wifi-menu@ connect password <<'__EWW_END_OF_INPUT__'
+{}
+__EWW_END_OF_INPUT__"))
+    (box :class "form-row" :space-evenly false :spacing 8
+      (revealer :reveal {wifi_form.kind == "eap"} :transition "crossfade" :duration "150ms"
+        (button :class "chip"
+                :tooltip "sign-in method (click to change)"
+                :onclick "@wifi-menu@ eap-next"
+          {wifi_eap}))
+      (box :hexpand true)
+      (button :class "btn" :onclick "@wifi-menu@ cancel" "cancel")
+      (button :class "btn primary" :onclick "@wifi-menu@ connect" "connect"))))
+
+;; Bluetooth: what's connected; hover for the other paired and nearby devices.
+(defwidget bt-menu []
+  (dropdown :width 340
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :text "bluetooth")
+      (button :class "menu-btn ${bt_list.scanning ? 'busy' : ''}" :tooltip "look for new devices"
+              :onclick "@bt-menu@ scan"
+        "󰍉")
+      (button :class "switch ${bt_list.powered ? 'on' : 'off'}" :timeout "5s"
+              :tooltip {bt_list.powered ? "turn bluetooth off" : "turn bluetooth on"}
+              :onclick "@bt-menu@ power"
+        {bt_list.powered ? "on" : "off"}))
+    (eventbox :onhover "@eww@ update bt_show_all=true"
+      (box :orientation "v" :space-evenly false
+        (revealer :reveal {arraylength(bt_list.connected) == 0} :transition "slidedown" :duration "0ms"
+          (label :class "menu-empty" :xalign 0
+                 :text {bt_list.powered ? "nothing connected · hover for devices" : "bluetooth is off"}))
+        (box :orientation "v" :space-evenly false
+          (for dev in {bt_list.connected}
+            (bt-row :dev dev)))
+        (revealer :reveal {bt_show_all || bt_list.scanning}
+                  :transition "slidedown" :duration "150ms"
+          (box :orientation "v" :space-evenly false
+            (label :class "menu-section" :xalign 0 :text "paired")
+            (revealer :reveal {arraylength(bt_list.others) == 0} :transition "slidedown" :duration "0ms"
+              (label :class "menu-empty" :xalign 0
+                     :text "no other paired devices"))
+            (box :orientation "v" :space-evenly false
+              (for dev in {bt_list.others}
+                (bt-row :dev dev)))
+            (label :class "menu-section" :xalign 0
+                   :text {bt_list.scanning ? "nearby · scanning…" : "nearby"})
+            (revealer :reveal {arraylength(bt_list.found) == 0} :transition "slidedown" :duration "0ms"
+              (label :class "menu-empty" :xalign 0
+                     :text {bt_list.scanning ? "put your device in pairing mode" : "scan (󰍉) to find new devices"}))
+            (box :orientation "v" :space-evenly false
+              (for dev in {bt_list.found}
+                (bt-row :dev dev)))))))
+    (menu-status :status bt_status)))
+
+(defwidget bt-row [dev]
+  (button :class "row ${dev.connected ? 'active' : ''}" :timeout "2s"
+          :tooltip {dev.tooltip}
+          :onclick "@bt-menu@ ${dev.paired ? 'click' : 'pair'} ${dev.mac}"
+          :onrightclick "@bt-menu@ forget ${dev.mac}"
+    (box :space-evenly false :spacing 10
+      (label :class "row-icon" :text {dev.icon})
+      (label :class "row-name" :hexpand true :xalign 0 :limit-width 22 :text {dev.name})
+      (revealer :reveal {dev.tag != ""} :transition "slideleft" :duration "0ms"
+        (label :class "row-tag" :text {dev.tag})))))
+
+;; Sound: master volume, output, input. Hover the master slider for the
+;; per-app mixer, the output/input lines for their device lists.
+(defwidget audio-menu []
+  (dropdown :width 360
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :text "sound")
+      (button :class "menu-btn" :timeout "3s" :tooltip "open pavucontrol"
+              :onclick "@popup@ close; uwsm app -- pavucontrol &"
+        "󱕂"))
+    (eventbox :onhover "@eww@ update audio_show_apps=true"
+      (box :orientation "v" :space-evenly false
+        (box :class "level ${volume.muted ? 'muted' : ''}" :space-evenly false :spacing 8
+          (button :class "mute-btn" :tooltip {volume.muted ? "unmute" : "mute"}
+                  :onclick "@volume@ mute"
+            {volume.icon})
+          (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+                 :value {volume.volume}
+                 :onchange "@volume@ set {}")
+          (label :class "pct" :xalign 1 :text "${volume.volume}%"))
+        (revealer :reveal audio_show_apps :transition "slidedown" :duration "150ms"
+          (box :class "mixer" :orientation "v" :space-evenly false
+            (revealer :reveal {arraylength(audio_apps) == 0} :transition "slidedown" :duration "0ms"
+              (label :class "menu-empty" :xalign 0
+                     :text "nothing playing"))
+            (box :orientation "v" :space-evenly false
+              (for app in audio_apps
+                (app-volume :app app)))))))
+    (eventbox :onhover "@eww@ update audio_show_outputs=true"
+      (box :orientation "v" :space-evenly false
+        (box :class "line" :space-evenly false :spacing 10
+          (label :class "line-key" :text "output")
+          (label :class "line-value" :hexpand true :xalign 0 :limit-width 30
+                 :text {audio_sinks.current}))
+        (revealer :reveal audio_show_outputs :transition "slidedown" :duration "150ms"
+          (box :orientation "v" :space-evenly false
+            (box :orientation "v" :space-evenly false
+              (for sink in {audio_sinks.list}
+                (device-row :dev sink :kind "sink")))))))
+    (eventbox :onhover "@eww@ update audio_show_inputs=true"
+      (box :orientation "v" :space-evenly false
+        (box :class "line ${audio_mic.muted ? 'muted' : ''}" :space-evenly false :spacing 10
+          (label :class "line-key" :text "input")
+          (label :class "line-value" :hexpand true :xalign 0 :limit-width 26
+                 :text {audio_sources.current})
+          (button :class "mute-btn mic" :tooltip {audio_mic.muted ? "unmute microphone" : "mute microphone"}
+                  :onclick "@audio-menu@ mic-mute"
+            {audio_mic.icon}))
+        (revealer :reveal audio_show_inputs :transition "slidedown" :duration "150ms"
+          (box :orientation "v" :space-evenly false
+            (box :class "level mic ${audio_mic.muted ? 'muted' : ''}" :space-evenly false :spacing 8
+              (label :class "mute-btn" :text {audio_mic.icon})
+              (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+                     :value {audio_mic.volume}
+                     :onchange "@audio-menu@ mic-set {}")
+              (label :class "pct" :xalign 1 :text "${audio_mic.volume}%"))
+            (box :orientation "v" :space-evenly false
+              (for source in {audio_sources.list}
+                (device-row :dev source :kind "source")))))))))
+
+(defwidget device-row [dev kind]
+  (button :class "row ${dev.default ? 'active' : ''} ${dev.available ? '' : 'unavailable'}" :timeout "3s"
+          :tooltip {dev.available ? "${dev.card}
+${dev.name}" : "nothing plugged in"}
+          :onclick "@audio-menu@ ${kind} ${dev.id}"
+    (box :space-evenly false :spacing 10
+      (label :class "row-icon" :text {dev.icon})
+      (label :class "row-name" :hexpand true :xalign 0 :limit-width 30 :text {dev.description})
+      (revealer :reveal {dev.default || !dev.available} :transition "slideleft" :duration "0ms"
+        (label :class "row-tag"
+               :text {dev.default ? "default" : "unplugged"})))))
+
+(defwidget app-volume [app]
+  (box :class "app ${(audio_levels?.[app.id]?.muted ?: false) ? 'muted' : ''}"
+       :orientation "v" :space-evenly false
+    (box :space-evenly false :spacing 8
+      (label :class "app-icon" :text {app.icon})
+      (label :class "app-name" :xalign 0 :text {app.name})
+      (label :class "app-media" :hexpand true :xalign 0 :limit-width 26
+             :text {audio_levels?.[app.id]?.media ?: ""}))
+    (box :class "level" :space-evenly false :spacing 8
+      (button :class "mute-btn" :tooltip "mute this app"
+              :onclick "@audio-menu@ app-mute ${app.id}"
+        {(audio_levels?.[app.id]?.muted ?: false) ? "󰝟" : "󰕾"})
+      (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+             :value {audio_levels?.[app.id]?.volume ?: 0}
+             :onchange "@audio-menu@ app-volume ${app.id} {}")
+      (label :class "pct" :xalign 1 :text "${audio_levels?.[app.id]?.volume ?: 0}%"))))

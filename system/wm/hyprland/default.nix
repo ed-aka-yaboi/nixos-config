@@ -2,7 +2,6 @@
   imports = [ ./greeter.nix ];
 
   environment.systemPackages = with pkgs; [
-    waybar
     hypridle
   ];
 

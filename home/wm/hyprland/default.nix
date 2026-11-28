@@ -31,7 +31,7 @@ in
 
   imports = [
     ./lock.nix
-    ./waybar.nix
+    ./eww
   ];
 
   home.packages = with pkgs;
@@ -45,6 +45,7 @@ in
       hyprcursor
       hyprpicker # colour picker
       hyprshot
+      playerctl # media keys (see hyprland.fnl)
       powermenu
     ];
 
