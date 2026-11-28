@@ -23,8 +23,10 @@ in
     ./firefox.nix
     ./pentesting.nix
     ./wm/hyprland
-    ./rofi
   ];
+
+  # rofi isn't installed; stylix would still set its (renamed) font option
+  stylix.targets.rofi.enable = false;
 
   home = {
     packages = with pkgs; [
@@ -37,7 +39,6 @@ in
       obsidian
       pamixer
       quickemu # ez vm setup
-      rofi-bluetooth
       slack
       steam
       xournalpp
