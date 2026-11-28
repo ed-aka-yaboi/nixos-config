@@ -160,8 +160,8 @@
     (box :class "center" :halign "center" :space-evenly false
       (active-window))
     (box :class "right" :halign "end" :space-evenly false
-      (claude-usage :monitor monitor)
       (battery-status)
+      (claude-usage :monitor monitor)
       (volume-control :monitor monitor)
       (brightness-control :monitor monitor)
       (idle-toggle :monitor monitor)
