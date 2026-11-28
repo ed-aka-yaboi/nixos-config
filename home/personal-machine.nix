@@ -20,7 +20,6 @@ in
 {
   imports = [
     ./discord.nix
-    ./firefox.nix
     ./pentesting.nix
     ./wm/hyprland
   ];
@@ -34,6 +33,7 @@ in
       bashmount
       brightnessctl
       chromium
+      firefox
       hugo
       libreoffice-qt-stable
       obsidian
