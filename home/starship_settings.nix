@@ -1,5 +1,4 @@
-{ ... }:
-{
+_: {
   programs.starship.settings = {
     add_newline = false;
     bun.format = "via [$symbol]($style)";

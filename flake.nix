@@ -31,9 +31,11 @@
     };
     bqnlsp = {
       url = "sourcehut:~detegr/bqnlsp";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.naersk.inputs.nixpkgs.follows = "nixpkgs";
-      inputs.rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        naersk.inputs.nixpkgs.follows = "nixpkgs";
+        rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+      };
     };
     # only its query files are used (helix's BQN highlighting)
     tree-sitter-bqn = {

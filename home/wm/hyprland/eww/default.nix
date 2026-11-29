@@ -229,18 +229,67 @@ let
   };
 in
 {
-  home.packages = with pkgs; [
-    pavucontrol # middle-click volume
-    blueman # middle-click bluetooth (fallback for PIN pairing)
-    networkmanagerapplet # middle-click network (nm-connection-editor)
-    scripts.claude-statusline
-    scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
-    scripts.claude-ask-hook
-    scripts.powermenu # Super+Escape (hyprland.fnl)
-  ];
-
   programs.eww.enable = true;
   xdg.configFile."eww".source = ewwConfig;
+
+  home = {
+    packages = with pkgs; [
+      pavucontrol # middle-click volume
+      blueman # middle-click bluetooth (fallback for PIN pairing)
+      networkmanagerapplet # middle-click network (nm-connection-editor)
+      scripts.claude-statusline
+      scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
+      scripts.claude-ask-hook
+      scripts.powermenu # Super+Escape (hyprland.fnl)
+    ];
+
+    activation = {
+      # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
+      # there), so managing the file would make it read-only. Merge just the
+      # statusLine key in instead, leaving everything else alone.
+      claudeStatusline = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        settings="$HOME/.claude/settings.json"
+        statusLine=${lib.escapeShellArg (builtins.toJSON claudeStatusLine)}
+        jq() { ${lib.getExe pkgs.jq} "$@"; }
+        run mkdir -p "$HOME/.claude"
+        if [[ ! -e $settings ]]; then
+          run sh -c 'echo "{}" > "$1"' _ "$settings"
+        fi
+        if ! jq -e --argjson sl "$statusLine" '.statusLine == $sl' "$settings" >/dev/null 2>&1; then
+          tmp=$(mktemp "$settings.XXXXXX")
+          if jq --argjson sl "$statusLine" '.statusLine = $sl' "$settings" >"$tmp"; then
+            chmod --reference="$settings" "$tmp"
+            run mv "$tmp" "$settings"
+            rm -f "$tmp" # only still there in dry-run mode
+          else
+            rm -f "$tmp"
+            warnEcho "$settings isn't valid JSON; not setting Claude Code's statusLine"
+          fi
+        fi
+      '';
+
+      # Same merge for the AskUserQuestion hook: replace our entry in
+      # hooks.PreToolUse (matched by command), keep every other hook as it is.
+      claudeAskHook = lib.hm.dag.entryAfter [ "claudeStatusline" ] ''
+        settings="$HOME/.claude/settings.json"
+        hook=${lib.escapeShellArg (builtins.toJSON claudeAskHook)}
+        jq() { ${lib.getExe pkgs.jq} "$@"; }
+        merge='(.hooks.PreToolUse // []) as $pre
+          | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])'
+        if [[ -e $settings ]] && ! jq -e --argjson h "$hook" "($merge) == ." "$settings" >/dev/null 2>&1; then
+          tmp=$(mktemp "$settings.XXXXXX")
+          if jq --argjson h "$hook" "$merge" "$settings" >"$tmp"; then
+            chmod --reference="$settings" "$tmp"
+            run mv "$tmp" "$settings"
+            rm -f "$tmp" # only still there in dry-run mode
+          else
+            rm -f "$tmp"
+            warnEcho "$settings isn't valid JSON; not adding the claude-ask hook"
+          fi
+        fi
+      '';
+    };
+  };
 
   systemd.user.services.eww-bar = {
     Unit = {
@@ -256,51 +305,6 @@ in
     };
     Install.WantedBy = [ graphical ];
   };
-
-  # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
-  # there), so managing the file would make it read-only. Merge just the
-  # statusLine key in instead, leaving everything else alone.
-  home.activation.claudeStatusline = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    settings="$HOME/.claude/settings.json"
-    statusLine=${lib.escapeShellArg (builtins.toJSON claudeStatusLine)}
-    jq() { ${lib.getExe pkgs.jq} "$@"; }
-    run mkdir -p "$HOME/.claude"
-    if [[ ! -e $settings ]]; then
-      run sh -c 'echo "{}" > "$1"' _ "$settings"
-    fi
-    if ! jq -e --argjson sl "$statusLine" '.statusLine == $sl' "$settings" >/dev/null 2>&1; then
-      tmp=$(mktemp "$settings.XXXXXX")
-      if jq --argjson sl "$statusLine" '.statusLine = $sl' "$settings" >"$tmp"; then
-        chmod --reference="$settings" "$tmp"
-        run mv "$tmp" "$settings"
-        rm -f "$tmp" # only still there in dry-run mode
-      else
-        rm -f "$tmp"
-        warnEcho "$settings isn't valid JSON; not setting Claude Code's statusLine"
-      fi
-    fi
-  '';
-
-  # Same merge for the AskUserQuestion hook: replace our entry in
-  # hooks.PreToolUse (matched by command), keep every other hook as it is.
-  home.activation.claudeAskHook = lib.hm.dag.entryAfter [ "claudeStatusline" ] ''
-    settings="$HOME/.claude/settings.json"
-    hook=${lib.escapeShellArg (builtins.toJSON claudeAskHook)}
-    jq() { ${lib.getExe pkgs.jq} "$@"; }
-    merge='(.hooks.PreToolUse // []) as $pre
-      | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])'
-    if [[ -e $settings ]] && ! jq -e --argjson h "$hook" "($merge) == ." "$settings" >/dev/null 2>&1; then
-      tmp=$(mktemp "$settings.XXXXXX")
-      if jq --argjson h "$hook" "$merge" "$settings" >"$tmp"; then
-        chmod --reference="$settings" "$tmp"
-        run mv "$tmp" "$settings"
-        rm -f "$tmp" # only still there in dry-run mode
-      else
-        rm -f "$tmp"
-        warnEcho "$settings isn't valid JSON; not adding the claude-ask hook"
-      fi
-    fi
-  '';
 
   systemd.user.services.battery-notify = lib.mkIf config.my.hasBattery {
     Unit = {

@@ -14,15 +14,17 @@
   #     (modulesPath + "/installer/scan/not-detected.nix")
   #   ];
 
-  boot.initrd.availableKernelModules = [
-    "nvme"
-    "xhci_pci"
-    "usb_storage"
-    "sd_mod"
-  ];
-  boot.initrd.kernelModules = [ ];
-  boot.kernelModules = [ "kvm-amd" ];
-  boot.extraModulePackages = [ ];
+  boot = {
+    initrd.availableKernelModules = [
+      "nvme"
+      "xhci_pci"
+      "usb_storage"
+      "sd_mod"
+    ];
+    initrd.kernelModules = [ ];
+    kernelModules = [ "kvm-amd" ];
+    extraModulePackages = [ ];
+  };
 
   # Enables DHCP on each ethernet and wireless interface. In case of scripted networking
   # (the default) this is the recommended approach. When using systemd-networkd it's
@@ -31,27 +33,29 @@
   networking.useDHCP = lib.mkDefault true;
   # networking.interfaces.enp1s0f0.useDHCP = lib.mkDefault true;
 
-  hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
-  hardware.enableAllFirmware = true;
-  hardware.firmware = with pkgs; [
-    wireless-regdb
-    # linux-firmware 20260910's Rembrandt DMCUB (0x0400004A) is rejected by the PSP
-    # ("failed to load ucode DMCUB"), leaving a black screen. Shadow just that blob
-    # with the 20260309 one (0x04000047); hiPrio beats linux-firmware in the firmware env.
-    (lib.hiPrio (
-      runCommand "yellow-carp-dmcub-20260309" { } ''
-        install -Dm444 ${
-          fetchurl {
-            url = "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/amdgpu/yellow_carp_dmcub.bin";
-            hash = "sha256-8RUS+pSnbiy+iqHva+/iZas62ZvulETd2vPwkPHfaMA=";
-          }
-        } $out/lib/firmware/amdgpu/yellow_carp_dmcub.bin
-      ''
-    ))
-  ];
-  hardware.trackpoint = {
-    enable = true;
-    sensitivity = 45;
+  hardware = {
+    cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
+    enableAllFirmware = true;
+    firmware = with pkgs; [
+      wireless-regdb
+      # linux-firmware 20260910's Rembrandt DMCUB (0x0400004A) is rejected by the PSP
+      # ("failed to load ucode DMCUB"), leaving a black screen. Shadow just that blob
+      # with the 20260309 one (0x04000047); hiPrio beats linux-firmware in the firmware env.
+      (lib.hiPrio (
+        runCommand "yellow-carp-dmcub-20260309" { } ''
+          install -Dm444 ${
+            fetchurl {
+              url = "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260309/amdgpu/yellow_carp_dmcub.bin";
+              hash = "sha256-8RUS+pSnbiy+iqHva+/iZas62ZvulETd2vPwkPHfaMA=";
+            }
+          } $out/lib/firmware/amdgpu/yellow_carp_dmcub.bin
+        ''
+      ))
+    ];
+    trackpoint = {
+      enable = true;
+      sensitivity = 45;
+    };
   };
 
   # The wifi card (Qualcomm QCNFA765, ath11k_pci) doesn't survive hibernation:
