@@ -15,11 +15,6 @@
       keep-outputs = true;
       keep-derivations = true;
     };
-    gc = {
-      automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 180d";
-    };
     # dedupe identical files in the store via hardlinks
     optimise.automatic = true;
   };
@@ -125,6 +120,17 @@
   ];
 
   programs = {
+    # `nh os switch` (or boot/test): builds with a progress tree and shows what
+    # changes before activating. It also does the weekly garbage collection.
+    nh = {
+      enable = true;
+      flake = "${config.users.users.${config.user}.home}/nixos-config";
+      clean = {
+        enable = true;
+        # as before: 180 days, but never fewer than the 5 boot menu entries
+        extraArgs = "--keep 5 --keep-since 180d";
+      };
+    };
     steam.enable = true;
     wireshark = {
       enable = true;
