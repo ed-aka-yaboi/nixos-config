@@ -20,5 +20,6 @@
     typescript
     prettier
     pyright
+    black # helix's Python formatter (editor/languages.toml)
   ];
 }
