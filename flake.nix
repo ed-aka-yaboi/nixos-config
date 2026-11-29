@@ -16,11 +16,30 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    nixos-hardware.url = "github:NixOS/nixos-hardware";
-    disko.url = "github:nix-community/disko";
-    bqnlsp.url = "sourcehut:~detegr/bqnlsp";
-    tree-sitter-bqn.url = "github:shnarazk/tree-sitter-bqn";
-    stylix.url = "github:danth/stylix";
+    # Everything follows our nixpkgs, so the lock holds one copy of it.
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    stylix = {
+      url = "github:nix-community/stylix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    bqnlsp = {
+      url = "sourcehut:~detegr/bqnlsp";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.naersk.inputs.nixpkgs.follows = "nixpkgs";
+      inputs.rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # only its query files are used (helix's BQN highlighting)
+    tree-sitter-bqn = {
+      url = "github:shnarazk/tree-sitter-bqn";
+      flake = false;
+    };
     # weekly prebuilt nix-index database, so `,` and command-not-found are current
     nix-index-database = {
       url = "github:nix-community/nix-index-database";

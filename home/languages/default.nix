@@ -7,7 +7,7 @@
   ];
 
   home.packages = with pkgs; [
-    (bqnlsp.defaultPackage.${pkgs.stdenv.hostPlatform.system})
+    bqnlsp.packages.${pkgs.stdenv.hostPlatform.system}.lsp
     chez
     chez-mit
     akku
