@@ -15,7 +15,6 @@
 #   wifi-menu disconnect       disconnect Wi-Fi (and don't auto-reconnect)
 #   wifi-menu forget ID        delete the saved connection for ID
 #   wifi-menu radio            turn Wi-Fi on/off
-#   wifi-menu reset            drop the form and its secrets (menu closed)
 #
 # Secrets: eww pastes input values into a `/bin/sh -c` command unquoted, so
 # the yuck wraps them in a quoted heredoc (any character is safe). They are
@@ -467,12 +466,8 @@ case ${1:-} in
       scan
     fi
     ;;
-  reset)
-    rm -f "$state/form.json" "$state/identity" "$state/password" "$state/domain"
-    eww update wifi_form="$empty_form" wifi_status='{"kind":"","text":""}' wifi_scanning=false
-    ;;
   *)
-    echo "usage: wifi-menu list|watch|scan|select ID|remember FIELD|eap-next|connect|cancel|disconnect|forget ID|radio|reset" >&2
+    echo "usage: wifi-menu list|watch|scan|select ID|remember FIELD|eap-next|connect|cancel|disconnect|forget ID|radio" >&2
     exit 2
     ;;
 esac
