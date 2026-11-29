@@ -46,8 +46,8 @@ in
           on-resume = "${brightnessctl} -rd ${keyboard}";
         }
         {
-          timeout = 290; # ~5 min: dim the screen
-          on-timeout = "${brightnessctl} -s set 10";
+          timeout = 290; # ~5 min: dim the screen to 10%
+          on-timeout = "${brightnessctl} -s set 10%";
           on-resume = "${brightnessctl} -r";
         }
         {
