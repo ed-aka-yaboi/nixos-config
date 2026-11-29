@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ pkgs, ... }:
 let
   # Hyprland >= 0.57 only reads Lua configs. Ours is written in Fennel and
   # compiled to Lua here, at build time, so a syntax error fails the rebuild
