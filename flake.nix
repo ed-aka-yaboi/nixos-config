@@ -95,7 +95,10 @@
             "${nixpkgs}/nixos/modules/installer/cd-dvd/channel.nix"
             {
               nixpkgs.hostPlatform = "x86_64-linux";
-              nix.extraOptions = "experimental-features = nix-command flakes";
+              nix.settings.experimental-features = [
+                "nix-command"
+                "flakes"
+              ];
               users.users.root.openssh.authorizedKeys.keys = [ (import ./system/sshPub.nix) ];
             }
           ];
