@@ -30,9 +30,10 @@ if [[ ${1:-} == reply ]]; then
   }
   fifo="$dir/$2.fifo"
   [[ -p $fifo ]] || exit 0 # already answered or timed out
-  # never block the eww click handler: give up if nobody is reading
-  # shellcheck disable=SC2016 # $1/$2 belong to the inner shell
-  timeout 2 bash -c 'printf "%s\n" "$1" >"$2"' _ "$3" "$fifo" || true
+  # never block the eww click handler: a read-write open of a FIFO doesn't
+  # wait for a reader, and one short line fits in the pipe buffer
+  exec 4<>"$fifo"
+  printf '%s\n' "$3" >&4
   exit 0
 fi
 
