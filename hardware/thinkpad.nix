@@ -78,4 +78,8 @@
       ExecStop = "${pkgs.kmod}/bin/modprobe ath11k_pci";
     };
   };
+
+  # BIOS, embedded controller and device firmware from LVFS:
+  # `fwupdmgr refresh && fwupdmgr get-updates`, then `fwupdmgr update`.
+  services.fwupd.enable = true;
 }
