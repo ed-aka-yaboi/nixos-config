@@ -18,4 +18,8 @@
   # Newer kernels (7.2 as of 2026-11) have an amdgpu regression that leaves
   # this laptop's screen black; see also the firmware pin in hardware.nix.
   boot.kernelPackages = pkgs.linuxPackages_6_12;
+
+  # Compressed swap in RAM, used before the disk swap (priority 5 over -2).
+  # Hibernation skips zram and still writes to the encrypted disk swap.
+  zramSwap.enable = true;
 }
