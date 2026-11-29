@@ -40,7 +40,6 @@
     uv
     wget
     zip
-    blesh
   ];
 
   programs = {

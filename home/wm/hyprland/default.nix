@@ -21,7 +21,6 @@ in
     libnotify
     wf-recorder # screen record
     wl-clipboard
-    hyprcursor
     hyprpicker # colour picker
     hyprshot
     playerctl # media keys (see hyprland.fnl)
