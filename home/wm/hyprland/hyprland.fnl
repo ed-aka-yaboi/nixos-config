@@ -107,6 +107,7 @@
 (hl.bind (mod "F")       (hl.dsp.window.fullscreen {:mode "maximized"}))
 
 (hl.bind (mod "D") (hl.dsp.exec_cmd (app menu)))
+(hl.bind "XF86Search" (hl.dsp.exec_cmd (app menu))) ; the keyboard's search key
 (hl.bind (mod "T") (hl.dsp.layout "togglesplit")) ; dwindle
 
 ;; Power menu (an eww overlay, see home/wm/hyprland/eww): Super+Escape toggles
@@ -159,7 +160,6 @@
 (hl.bind "XF86AudioLowerVolume"  (hl.dsp.exec_cmd "pamixer --decrease 10")    locked-repeating)
 (hl.bind "XF86MonBrightnessUp"   (hl.dsp.exec_cmd "brightnessctl set +10%")   locked-repeating)
 (hl.bind "XF86MonBrightnessDown" (hl.dsp.exec_cmd "brightnessctl set 10%-")   locked-repeating)
-(hl.bind "XF86Search"            (hl.dsp.exec_cmd (app "launchpad"))          locked-repeating)
 
 (hl.bind "XF86AudioMute" (hl.dsp.exec_cmd "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle") locked)
 (hl.bind "XF86AudioPlay" (hl.dsp.exec_cmd "playerctl play-pause") locked) ; the stupid key is called play, but it toggles
