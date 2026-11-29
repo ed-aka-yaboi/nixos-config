@@ -2,7 +2,7 @@
 { config, inputs, ... }:
 {
   imports = with inputs.nixos-hardware.nixosModules; [
-    common-gpu-nvidia
+    common-gpu-nvidia-nonprime # a desktop: no iGPU to offload from
     common-cpu-amd
     common-pc
     common-pc-ssd
@@ -18,7 +18,6 @@
 
   hardware.nvidia = {
     open = false;
-    prime.offload.enable = false;
     modesetting.enable = true;
     powerManagement.enable = true;
     package = config.boot.kernelPackages.nvidiaPackages.stable;
