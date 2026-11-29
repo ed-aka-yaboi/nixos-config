@@ -43,10 +43,6 @@
     blesh
   ];
 
-  home.sessionVariables = {
-    "SHELL" = "bash";
-  };
-
   programs = {
     zathura = {
       enable = true;
