@@ -48,20 +48,20 @@
   };
 
   outputs =
-    {
-      nixpkgs,
-      home-manager,
-      nixos-hardware,
-      stylix,
-      disko,
-      bqnlsp,
-      tree-sitter-bqn,
-      nix-index-database,
-      ...
-    }:
+    inputs@{ nixpkgs, ... }:
     let
-      systemConfigs = import ./systemConfigs.nix;
-      options = import ./options.nix;
+      # Each host is hosts/<name> (its hardware and my.* facts) on top of the
+      # shared system/. Modules get the flake inputs as `inputs`.
+      mkHost =
+        name:
+        nixpkgs.lib.nixosSystem {
+          specialArgs = { inherit inputs; };
+          modules = [
+            ./hosts/${name}
+            ./system
+            { networking.hostName = name; }
+          ];
+        };
     in
     {
       # `nix fmt`: nixfmt over every .nix file
@@ -69,78 +69,33 @@
 
       # Terminal, editor and language tooling as a home-manager module, for
       # machines this flake doesn't manage (e.g. work). Import it into a
-      # home-manager configuration and set `user` and `email`; nixpkgs needs
-      # allowUnfree (claude-code).
+      # home-manager configuration and set `my.user` (and `my.email`, for
+      # git); nixpkgs needs allowUnfree (claude-code).
       dev_env_hm_mod = {
         imports = [
-          stylix.homeModules.stylix
-          nix-index-database.homeModules.nix-index
+          inputs.stylix.homeModules.stylix
+          inputs.nix-index-database.homeModules.nix-index
           ./home/terminal.nix
           ./options.nix
           ./system/styling
         ];
-        # what nixosConfigurations passes through home-manager.extraSpecialArgs
-        _module.args = { inherit bqnlsp tree-sitter-bqn; };
+        # what system/home-manager.nix passes as extraSpecialArgs
+        _module.args = { inherit inputs; };
       };
-      nixosConfigurations =
-        let
-          mkSystem =
-            systemName: spec:
-            nixpkgs.lib.nixosSystem {
-              specialArgs = {
-                inherit nixos-hardware stylix;
-              };
-              system = "x86_64-linux";
-              modules = [
-                options # defines options
-                spec.systemImports
-                spec.config
-                disko.nixosModules.disko
-                ({ config, ... }: {
-                  networking.hostName = systemName;
-                })
-                ./system/configuration.nix
-                home-manager.nixosModules.home-manager
-                stylix.nixosModules.stylix
-                {
-                  home-manager.useGlobalPkgs = true;
-                  home-manager.useUserPackages = true;
-                  home-manager.users = {
-                    "${spec.config.user}" = {
-                      imports = [
-                        ./home
-                        nix-index-database.homeModules.nix-index
-                        ({ config, ... }: {
-                          imports = [ options ];
-                          inherit (spec) config;
-                        })
-                      ];
-                    };
-                  };
 
-                  home-manager.extraSpecialArgs = {
-                    inherit nixos-hardware bqnlsp tree-sitter-bqn;
-                  };
-                }
-              ];
-            };
-        in
-        (builtins.mapAttrs mkSystem systemConfigs)
-        // {
-          iso = nixpkgs.lib.nixosSystem {
-            system = "x86_64-linux";
-            modules = [
-              "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-gnome.nix"
-              "${nixpkgs}/nixos/modules/installer/cd-dvd/channel.nix"
-              {
-                nix.extraOptions = "experimental-features = nix-command flakes";
-
-                users.users.root.openssh.authorizedKeys.keys = [
-                  (import ./system/sshPub.nix)
-                ];
-              }
-            ];
-          };
+      nixosConfigurations = nixpkgs.lib.genAttrs [ "thinkpad" "pc" ] mkHost // {
+        # installer: `nix build .#nixosConfigurations.iso.config.system.build.isoImage`
+        iso = nixpkgs.lib.nixosSystem {
+          modules = [
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-gnome.nix"
+            "${nixpkgs}/nixos/modules/installer/cd-dvd/channel.nix"
+            {
+              nixpkgs.hostPlatform = "x86_64-linux";
+              nix.extraOptions = "experimental-features = nix-command flakes";
+              users.users.root.openssh.authorizedKeys.keys = [ (import ./system/sshPub.nix) ];
+            }
+          ];
         };
+      };
     };
 }

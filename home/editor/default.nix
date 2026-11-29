@@ -2,7 +2,7 @@
   config,
   lib,
   pkgs,
-  tree-sitter-bqn,
+  inputs,
   ...
 }:
 {
@@ -148,7 +148,7 @@
   xdg.configFile."helix/themes/nix-theme.toml".text = import ./theme.nix { inherit config; };
 
   xdg.configFile."helix/runtime/queries/bqn" = {
-    source = "${tree-sitter-bqn.outPath}/queries";
+    source = "${inputs.tree-sitter-bqn}/queries";
     recursive = true;
   };
 }

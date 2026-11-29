@@ -302,7 +302,7 @@ in
     fi
   '';
 
-  systemd.user.services.battery-notify = lib.mkIf config.hasBattery {
+  systemd.user.services.battery-notify = lib.mkIf config.my.hasBattery {
     Unit = {
       Description = "Low battery notification";
       PartOf = [ graphical ];

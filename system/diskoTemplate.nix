@@ -1,13 +1,13 @@
 { config, ... }:
 let
-  cfg = config.services.disko;
+  inherit (config.my) disk;
 in
 {
   disko.devices = {
     disk = {
-      "${cfg.disk}" = {
+      ${disk} = {
         type = "disk";
-        device = "/dev/${cfg.disk}";
+        device = "/dev/${disk}";
         content = {
           type = "gpt";
           partitions = {

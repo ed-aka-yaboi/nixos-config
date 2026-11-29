@@ -35,7 +35,7 @@ in
     enable = true;
     settings = {
       initial_session = {
-        inherit (config) user;
+        user = config.my.user;
         command = sessionCommand;
       };
       default_session = {

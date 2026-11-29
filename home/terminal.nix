@@ -88,7 +88,7 @@ in
       enable = true;
       lfs.enable = true;
       settings = {
-        user.email = lib.mkIf (config ? email) config.email;
+        user.email = lib.mkIf (config.my.email != null) config.my.email;
         merge.conflictstyle = "zdiff3";
         diff.colorMoved = "default";
         init.defaultBranch = "master";

@@ -101,7 +101,7 @@
 
     # Laptops hibernate at 5%. battery-notify (home/wm/hyprland/eww) reads these
     # numbers and warns once at percentageLow.
-    upower = lib.mkIf config.hasBattery {
+    upower = lib.mkIf config.my.hasBattery {
       enable = true;
       percentageLow = 10;
       percentageCritical = 6; # UPower requires action < critical < low
@@ -111,7 +111,7 @@
   };
   # upowerd is only D-Bus activated, and nothing here asks it anything (the bar
   # reads sysfs), so start it at boot or it would never act on the battery.
-  systemd.services.upower = lib.mkIf config.hasBattery { wantedBy = [ "multi-user.target" ]; };
+  systemd.services.upower = lib.mkIf config.my.hasBattery { wantedBy = [ "multi-user.target" ]; };
 
   virtualisation.docker = {
     enable = true;
@@ -119,10 +119,10 @@
   };
 
   users.users = {
-    ${config.user} = {
+    ${config.my.user} = {
       isNormalUser = true;
       shell = pkgs.bash;
-      description = config.user;
+      description = config.my.user;
       initialPassword = "a"; # change it with `passwd` after installing
       extraGroups = [
         "networkmanager"
@@ -145,7 +145,7 @@
     # changes before activating. It also does the weekly garbage collection.
     nh = {
       enable = true;
-      flake = "${config.users.users.${config.user}.home}/nixos-config";
+      flake = "${config.users.users.${config.my.user}.home}/nixos-config";
       clean = {
         enable = true;
         # as before: 180 days, but never fewer than the 5 boot menu entries

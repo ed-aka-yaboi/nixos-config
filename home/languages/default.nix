@@ -1,4 +1,4 @@
-{ pkgs, bqnlsp, ... }: {
+{ pkgs, inputs, ... }: {
   imports = [
     ./cpp.nix
     ./erlang.nix
@@ -7,7 +7,7 @@
   ];
 
   home.packages = with pkgs; [
-    bqnlsp.packages.${pkgs.stdenv.hostPlatform.system}.lsp
+    inputs.bqnlsp.packages.${pkgs.stdenv.hostPlatform.system}.lsp
     chez
     chez-mit
     akku

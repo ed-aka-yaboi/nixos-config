@@ -1,33 +1,29 @@
+# Per-host facts, read as config.my.* by both the NixOS modules and the
+# home-manager ones (system/home-manager.nix passes them through). Each host
+# sets them in hosts/<name>/default.nix.
 { lib, ... }:
 let
-  inherit (lib) mkOption mdDoc;
-  inherit (lib.types) nullOr bool str;
+  inherit (lib) mkOption types;
 in
 {
-  options = {
+  options.my = {
     user = mkOption {
-      type = str;
-      description = mdDoc "The main user (not root)";
-    };
-    isNvidia = mkOption {
-      type = bool;
-      description = mdDoc "Whether the system has an nvidia gpu";
-    };
-    hasBattery = mkOption {
-      type = bool;
-      description = mdDoc "Whether the system has a battery";
+      type = types.str;
+      description = "The main (non-root) user.";
     };
     email = mkOption {
-      type = nullOr str;
-      description = mdDoc "The email associated with the main user";
+      type = types.nullOr types.str;
+      default = null;
+      description = "The main user's email address, for git.";
     };
-    services.disko.disk = mkOption {
-      type = nullOr str;
-      description = mdDoc ''
-        The /dev/<disk> to partition e.g. "nvme0n1" or "sda". 
-
-        NB: You need to import the appropriate template manually
-      '';
+    hasBattery = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Whether the machine runs on a battery, i.e. is a laptop.";
+    };
+    disk = mkOption {
+      type = types.str;
+      description = ''The disk to install to, as named under /dev (e.g. "nvme0n1"); see system/diskoTemplate.nix.'';
     };
   };
 }

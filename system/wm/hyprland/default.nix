@@ -13,12 +13,5 @@
     xwayland.enable = true;
   };
 
-  environment.sessionVariables = {
-    NIXOS_OZONE_WL = "1";
-  }
-  // lib.attrsets.optionalAttrs config.isNvidia {
-    LIBVA_DRIVER_NAME = "nvidia";
-    GBM_BACKEND = "nvidia-drm";
-    __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-  };
+  environment.sessionVariables.NIXOS_OZONE_WL = "1"; # Electron/Chromium apps run as Wayland
 }

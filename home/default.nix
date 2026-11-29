@@ -6,13 +6,6 @@
     ./personal-machine.nix
   ];
 
-  home = {
-    username = "${config.user}";
-    homeDirectory =
-      with pkgs.stdenv.hostPlatform;
-      if isLinux then "/home/${config.user}" else "/Users/${config.user}";
-  };
-
   # This value determines the Home Manager release that your
   # configuration is compatible with. This helps avoid breakage
   # when a new Home Manager release introduces backwards
