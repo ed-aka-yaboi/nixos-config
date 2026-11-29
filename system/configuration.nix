@@ -35,6 +35,8 @@
       systemd-boot = {
         enable = true;
         configurationLimit = 5;
+        # no editing the kernel command line at the boot menu (init=/bin/sh)
+        editor = false;
       };
       efi = {
         canTouchEfiVariables = true;
