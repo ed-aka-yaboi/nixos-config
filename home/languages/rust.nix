@@ -5,6 +5,6 @@
   ];
 
   xdg.configFile."rustfmt/rustfmt.toml".text = ''
-    	tab_spaces = 2
+    tab_spaces = 2
   '';
 }
