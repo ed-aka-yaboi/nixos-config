@@ -1,5 +1,5 @@
 # Lenovo ThinkPad T14 AMD Gen 3 (laptop).
-{ inputs, ... }:
+{ inputs, pkgs, ... }:
 {
   imports = [
     ./hardware.nix
@@ -14,4 +14,8 @@
   };
 
   nixpkgs.hostPlatform = "x86_64-linux";
+
+  # Newer kernels (7.2 as of 2026-11) have an amdgpu regression that leaves
+  # this laptop's screen black; see also the firmware pin in hardware.nix.
+  boot.kernelPackages = pkgs.linuxPackages_6_12;
 }
