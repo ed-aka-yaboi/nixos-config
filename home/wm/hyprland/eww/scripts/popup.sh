@@ -21,8 +21,8 @@ mkdir -p "$state"
 dwell=0.1 # hover this long before a dropdown opens
 grace=0.8 # leave for this long before it closes
 
-# must match each dropdown's :width in eww.yuck, or it lands off-centre / off-screen
-declare -A width=([wifi-menu]=400 [bt-menu]=340 [audio-menu]=360 [idle-menu]=360 [brightness-menu]=300 [claude-menu]=360 [calendar]=360)
+# DROPDOWN_WIDTH (name -> px) comes from eww/default.nix, which also gives the
+# yuck its widths, so the centring below always matches what eww draws.
 
 bump() { # increment the event counter and print it
   local n=0
@@ -42,13 +42,15 @@ current_token() {
 }
 
 valid() { # NAME MONITOR
-  [[ -n ${width[$1]:-} ]] || { echo "popup: unknown popup $1" >&2; exit 2; }
+  [[ -n ${DROPDOWN_WIDTH[$1]:-} ]] || { echo "popup: unknown popup $1" >&2; exit 2; }
   [[ $2 =~ ^[A-Za-z0-9._-]+$ ]] || { echo "popup: bad monitor name" >&2; exit 2; }
 }
 
 # Ids of the open dropdowns, one per line ("id: name" -> "id").
 open_popups() {
-  eww active-windows | awk -F': ' '$2 ~ /^(calendar|wifi-menu|bt-menu|audio-menu|idle-menu|brightness-menu|claude-menu)$/ { print $1 }'
+  eww active-windows | awk -F': ' -v names="${!DROPDOWN_WIDTH[*]}" '
+    BEGIN { split(names, n, " "); for (i in n) dropdown[n[i]] }
+    $2 in dropdown { print $1 }'
 }
 
 # Put the dropdowns back in their minimal state: nothing revealed, no form,
@@ -88,7 +90,7 @@ open_at_pointer() { # NAME MONITOR
   if [[ " ${ids[*]} " == *" $name "* && $(cat "$state/open" 2>/dev/null) == "$name $monitor" ]]; then
     return 0
   fi
-  x=$(jq -rn --arg m "$monitor" --argjson w "${width[$name]}" \
+  x=$(jq -rn --arg m "$monitor" --argjson w "${DROPDOWN_WIDTH[$name]}" \
     --argjson monitors "$(hyprctl -j monitors)" --argjson cursor "$(hyprctl -j cursorpos)" '
     first($monitors[] | select(.name == $m)) as $mon
     # rotated by 90/270 degrees: the logical width is the mode height

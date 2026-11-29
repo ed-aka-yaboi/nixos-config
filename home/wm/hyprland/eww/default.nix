@@ -34,6 +34,18 @@ let
       text = builtins.readFile (./scripts + "/${name}.sh");
     };
 
+  # Each dropdown's width in px: the yuck draws it this wide, and popup.sh
+  # centres it under the pointer with the same number.
+  dropdownWidth = {
+    calendar = 360;
+    wifi-menu = 400;
+    bt-menu = 340;
+    audio-menu = 360;
+    idle-menu = 360;
+    brightness-menu = 300;
+    claude-menu = 360;
+  };
+
   scripts = rec {
     workspaces = script "workspaces" [
       hyprland
@@ -94,15 +106,20 @@ let
       pkgs.jq
       pkgs.coreutils
     ];
-    popup = script "popup" [
-      wifi-menu
-      hyprland
-      pkgs.jq
-      pkgs.gawk
-      pkgs.util-linux
-      pkgs.coreutils
-      eww
-    ];
+    popup = pkgs.writeShellApplication {
+      name = "popup";
+      runtimeInputs = [
+        wifi-menu
+        hyprland
+        pkgs.jq
+        pkgs.gawk
+        pkgs.util-linux
+        pkgs.coreutils
+        eww
+      ];
+      runtimeEnv.DROPDOWN_WIDTH = dropdownWidth;
+      text = builtins.readFile ./scripts/popup.sh;
+    };
     idle = script "idle" [
       pkgs.systemd
       pkgs.jq
@@ -151,24 +168,27 @@ let
     ];
   };
 
-  yuck = pkgs.replaceVars ./eww.yuck {
-    eww = getExe eww;
-    workspaces = getExe scripts.workspaces;
-    window = getExe scripts.window;
-    volume = getExe scripts.volume;
-    brightness = getExe scripts.brightness;
-    battery = getExe scripts.battery;
-    network = getExe scripts.network;
-    bluetooth = getExe scripts.bluetooth;
-    idle = getExe scripts.idle;
-    claude = getExe scripts.claude;
-    wifi-menu = getExe scripts.wifi-menu;
-    bt-menu = getExe scripts.bt-menu;
-    popup = getExe scripts.popup;
-    audio-menu = getExe scripts.audio-menu;
-    claude-ask = getExe scripts.claude-ask;
-    powermenu = getExe scripts.powermenu;
-  };
+  yuck = pkgs.replaceVars ./eww.yuck (
+    {
+      eww = getExe eww;
+      workspaces = getExe scripts.workspaces;
+      window = getExe scripts.window;
+      volume = getExe scripts.volume;
+      brightness = getExe scripts.brightness;
+      battery = getExe scripts.battery;
+      network = getExe scripts.network;
+      bluetooth = getExe scripts.bluetooth;
+      idle = getExe scripts.idle;
+      claude = getExe scripts.claude;
+      wifi-menu = getExe scripts.wifi-menu;
+      bt-menu = getExe scripts.bt-menu;
+      popup = getExe scripts.popup;
+      audio-menu = getExe scripts.audio-menu;
+      claude-ask = getExe scripts.claude-ask;
+      powermenu = getExe scripts.powermenu;
+    }
+    // lib.mapAttrs' (name: px: lib.nameValuePair "${name}-width" (toString px)) dropdownWidth
+  );
 
   colors = config.lib.stylix.colors.withHashtag;
   palette = lib.concatMapStrings (n: "$" + n + ": ${colors.${n}};\n") [

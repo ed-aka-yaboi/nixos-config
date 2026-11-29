@@ -137,7 +137,7 @@
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
   :namespace "eww-popup"
-  (dropdown :width 360
+  (dropdown :width @calendar-width@
     (box :class "menu-header" :space-evenly false
       (label :class "menu-title" :hexpand true :xalign 0
              :text {formattime(EWW_TIME, "%A %-d %B %Y")}))
@@ -356,7 +356,7 @@
 
 ;; Idle inhibitor: on/off and how long it stays on (2..48 half-hours = 1h-24h).
 (defwidget idle-menu []
-  (dropdown :width 360
+  (dropdown :width @idle-menu-width@
     (box :class "menu-header" :space-evenly false :spacing 8
       (label :class "menu-title" :hexpand true :xalign 0 :text "idle inhibitor")
       (button :class "switch ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
@@ -374,7 +374,7 @@
 
 ;; Claude plan usage: both windows with meters and when they reset.
 (defwidget claude-menu []
-  (dropdown :width 360
+  (dropdown :width @claude-menu-width@
     (box :class "menu-header" :space-evenly false
       (label :class "menu-title" :hexpand true :xalign 0 :text "claude"))
     (box :class "usage ${claude.level}" :orientation "v" :space-evenly false :spacing 2
@@ -396,7 +396,7 @@
 
 ;; Brightness
 (defwidget brightness-menu []
-  (dropdown :width 300
+  (dropdown :width @brightness-menu-width@
     (box :class "menu-header" :space-evenly false
       (label :class "menu-title" :hexpand true :xalign 0 :text "brightness"))
     (box :class "level" :space-evenly false :spacing 8
@@ -408,7 +408,7 @@
 
 ;; Wi-Fi: the current network; hover it for the others.
 (defwidget wifi-menu []
-  (dropdown :width 400
+  (dropdown :width @wifi-menu-width@
     (box :class "menu-header" :space-evenly false :spacing 8
       (label :class "menu-title" :hexpand true :xalign 0 :text "wi-fi")
       (button :class "menu-btn ${wifi_scanning ? 'busy' : ''}" :tooltip "scan again"
@@ -529,7 +529,7 @@ __EWW_END_OF_INPUT__"))
 
 ;; Bluetooth: what's connected; hover for the other paired and nearby devices.
 (defwidget bt-menu []
-  (dropdown :width 340
+  (dropdown :width @bt-menu-width@
     (box :class "menu-header" :space-evenly false :spacing 8
       (label :class "menu-title" :hexpand true :xalign 0 :text "bluetooth")
       (button :class "menu-btn ${bt_list.scanning ? 'busy' : ''}" :tooltip "look for new devices"
@@ -581,7 +581,7 @@ __EWW_END_OF_INPUT__"))
 ;; Sound: master volume, output, input. Hover the master slider for the
 ;; per-app mixer, the output/input lines for their device lists.
 (defwidget audio-menu []
-  (dropdown :width 360
+  (dropdown :width @audio-menu-width@
     (box :class "menu-header" :space-evenly false :spacing 8
       (label :class "menu-title" :hexpand true :xalign 0 :text "sound")
       (button :class "menu-btn" :timeout "3s" :tooltip "open pavucontrol"
