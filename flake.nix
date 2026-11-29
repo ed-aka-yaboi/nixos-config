@@ -29,7 +29,17 @@
   };
 
   outputs =
-    { nixpkgs, home-manager, nixos-hardware, stylix, disko, bqnlsp, tree-sitter-bqn, nix-index-database, ... }:
+    {
+      nixpkgs,
+      home-manager,
+      nixos-hardware,
+      stylix,
+      disko,
+      bqnlsp,
+      tree-sitter-bqn,
+      nix-index-database,
+      ...
+    }:
     let
       systemConfigs = import ./systemConfigs.nix;
       options = import ./options.nix;
@@ -55,7 +65,8 @@
       };
       nixosConfigurations =
         let
-          mkSystem = systemName: spec:
+          mkSystem =
+            systemName: spec:
             nixpkgs.lib.nixosSystem {
               specialArgs = {
                 inherit nixos-hardware stylix;
@@ -95,26 +106,22 @@
               ];
             };
         in
-        (
-          builtins.mapAttrs mkSystem systemConfigs
-        ) //
-        {
-          iso = nixpkgs.lib.nixosSystem
-            {
-              system = "x86_64-linux";
-              modules = [
-                "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-gnome.nix"
-                "${nixpkgs}/nixos/modules/installer/cd-dvd/channel.nix"
-                {
-                  nix.extraOptions = "experimental-features = nix-command flakes";
+        (builtins.mapAttrs mkSystem systemConfigs)
+        // {
+          iso = nixpkgs.lib.nixosSystem {
+            system = "x86_64-linux";
+            modules = [
+              "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-gnome.nix"
+              "${nixpkgs}/nixos/modules/installer/cd-dvd/channel.nix"
+              {
+                nix.extraOptions = "experimental-features = nix-command flakes";
 
-                  users.users.root.openssh.authorizedKeys.keys = [
-                    (import ./system/sshPub.nix)
-                  ];
-                }
-              ];
-            };
+                users.users.root.openssh.authorizedKeys.keys = [
+                  (import ./system/sshPub.nix)
+                ];
+              }
+            ];
+          };
         };
     };
 }
-

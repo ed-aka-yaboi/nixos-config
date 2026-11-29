@@ -1,4 +1,9 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   imports = [
     ./wm/hyprland
@@ -9,7 +14,10 @@
   nix = {
     package = pkgs.lix;
     settings = {
-      experimental-features = [ "nix-command" "flakes" ];
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
       trusted-users = [ "@wheel" ];
       # keep build inputs of live paths, so GC doesn't throw away dev shells' sources
       keep-outputs = true;
@@ -40,12 +48,19 @@
     # then autologs in, so it stays one password per boot. Esc shows the text.
     plymouth.enable = true;
     consoleLogLevel = 3;
-    kernelParams = [ "quiet" "rd.udev.log_level=3" "udev.log_priority=3" ]; # plymouth adds "splash"
+    kernelParams = [
+      "quiet"
+      "rd.udev.log_level=3"
+      "udev.log_priority=3"
+    ]; # plymouth adds "splash"
   };
 
   networking = {
     networkmanager.enable = true;
-    nameservers = [ "1.1.1.1" "8.8.8.8" ];
+    nameservers = [
+      "1.1.1.1"
+      "8.8.8.8"
+    ];
   };
 
   time.timeZone = "Europe/London";
@@ -109,7 +124,13 @@
       shell = pkgs.bash;
       description = config.user;
       initialPassword = "a"; # change it with `passwd` after installing
-      extraGroups = [ "networkmanager" "wheel" "docker" "wireshark" "libvirtd" ];
+      extraGroups = [
+        "networkmanager"
+        "wheel"
+        "docker"
+        "wireshark"
+        "libvirtd"
+      ];
       openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
     };
     root.openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
@@ -140,57 +161,57 @@
     nix-ld = {
       enable = true;
       libraries = with pkgs; [
-      alsa-lib
-      atk
-      at-spi2-atk
-      at-spi2-core
-      cairo
-      cups
-      curl
-      expat
-      fontconfig
-      freetype
-      fuse3
-      gdk-pixbuf
-      glib
-      gtk3
-      icu
-      libappindicator-gtk3
-      libdrm
-      libGL
-      libglvnd
-      libnotify
-      libpulseaudio
-      libunwind
-      libusb1
-      libuuid
-      libX11
-      libxcb
-      libXcomposite
-      libXcursor
-      libXdamage
-      libXext
-      libXfixes
-      libXi
-      libxkbcommon
-      libxkbfile
-      libxml2
-      libXrandr
-      libXrender
-      libXScrnSaver
-      libxshmfence
-      libXtst
-      mesa
-      nspr
-      nss
-      openssl
-      pango
-      pipewire
-      stdenv.cc.cc
-      stdenv.cc.cc.lib
-      systemd
-      vulkan-loader
-      zlib
+        alsa-lib
+        atk
+        at-spi2-atk
+        at-spi2-core
+        cairo
+        cups
+        curl
+        expat
+        fontconfig
+        freetype
+        fuse3
+        gdk-pixbuf
+        glib
+        gtk3
+        icu
+        libappindicator-gtk3
+        libdrm
+        libGL
+        libglvnd
+        libnotify
+        libpulseaudio
+        libunwind
+        libusb1
+        libuuid
+        libX11
+        libxcb
+        libXcomposite
+        libXcursor
+        libXdamage
+        libXext
+        libXfixes
+        libXi
+        libxkbcommon
+        libxkbfile
+        libxml2
+        libXrandr
+        libXrender
+        libXScrnSaver
+        libxshmfence
+        libXtst
+        mesa
+        nspr
+        nss
+        openssl
+        pango
+        pipewire
+        stdenv.cc.cc
+        stdenv.cc.cc.lib
+        systemd
+        vulkan-loader
+        zlib
       ];
     };
   };

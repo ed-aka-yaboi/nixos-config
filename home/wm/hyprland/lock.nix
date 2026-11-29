@@ -1,6 +1,11 @@
 # Lock screen (hyprlock) and idle handling (hypridle). Stylix colours the lock
 # screen; hypridle runs as a user service on graphical-session.target.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   brightnessctl = lib.getExe pkgs.brightnessctl;
   hyprctl = "${config.wayland.windowManager.hyprland.package}/bin/hyprctl";

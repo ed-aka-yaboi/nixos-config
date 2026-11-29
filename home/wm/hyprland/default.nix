@@ -4,9 +4,9 @@ let
   # compiled to Lua here, at build time, so a syntax error fails the rebuild
   # rather than the compositor. --correlate keeps Lua line numbers equal to
   # the .fnl line numbers, so Hyprland's error messages point at the source.
-  hyprlandConfig = pkgs.runCommand "hyprland-config.lua"
-    { nativeBuildInputs = [ pkgs.luaPackages.fennel ]; }
-    "fennel --compile --correlate ${./hyprland.fnl} > $out";
+  hyprlandConfig = pkgs.runCommand "hyprland-config.lua" {
+    nativeBuildInputs = [ pkgs.luaPackages.fennel ];
+  } "fennel --compile --correlate ${./hyprland.fnl} > $out";
 in
 {
 
@@ -15,18 +15,17 @@ in
     ./eww
   ];
 
-  home.packages = with pkgs;
-    [
-      kdePackages.dolphin
-      qt6.qtwayland
-      libnotify
-      wf-recorder # screen record
-      wl-clipboard
-      hyprcursor
-      hyprpicker # colour picker
-      hyprshot
-      playerctl # media keys (see hyprland.fnl)
-    ];
+  home.packages = with pkgs; [
+    kdePackages.dolphin
+    qt6.qtwayland
+    libnotify
+    wf-recorder # screen record
+    wl-clipboard
+    hyprcursor
+    hyprpicker # colour picker
+    hyprshot
+    playerctl # media keys (see hyprland.fnl)
+  ];
 
   programs = {
     wofi.enable = true;

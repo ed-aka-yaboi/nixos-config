@@ -1,4 +1,9 @@
-{ config, pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   # TODO: drop once nixpkgs' codex gains these buildInputs on nixos-unstable
@@ -6,7 +11,14 @@ let
   # (AWS_LC_SYS_USE_SYSTEM etc.), so aws-lc-sys and friends fail to build
   # without the libraries present for pkg-config.
   codex = pkgs.codex.overrideAttrs (old: {
-    buildInputs = old.buildInputs ++ (with pkgs; [ aws-lc oniguruma sqlite zstd ]);
+    buildInputs =
+      old.buildInputs
+      ++ (with pkgs; [
+        aws-lc
+        oniguruma
+        sqlite
+        zstd
+      ]);
   });
 in
 {
@@ -89,7 +101,10 @@ in
     delta = {
       enable = true;
       enableGitIntegration = true;
-      options = { navigate = true; light = false; };
+      options = {
+        navigate = true;
+        light = false;
+      };
     };
     gpg = {
       enable = true;

@@ -7,7 +7,10 @@ let
   # probe system libraries via pkg-config.
   anki = pkgs.anki.overrideAttrs (old: {
     nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.pkg-config ];
-    buildInputs = old.buildInputs ++ [ pkgs.sqlite pkgs.zstd ];
+    buildInputs = old.buildInputs ++ [
+      pkgs.sqlite
+      pkgs.zstd
+    ];
     env = old.env // {
       UV_FIND_LINKS = pkgs.runCommand "uv-wheels-with-tomlkit" { } ''
         mkdir -p $out

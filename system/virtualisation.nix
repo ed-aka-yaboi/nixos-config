@@ -2,7 +2,11 @@
 
 {
 
-  environment.systemPackages = with pkgs; [ virt-manager spice-gtk swtpm ];
+  environment.systemPackages = with pkgs; [
+    virt-manager
+    spice-gtk
+    swtpm
+  ];
 
   virtualisation = {
     libvirtd = {

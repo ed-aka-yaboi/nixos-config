@@ -14,43 +14,141 @@
 # so `claude-statusline` (installed below) caches them for the bar and prints
 # Claude Code's status line. Activation points Claude Code at it (see
 # home.activation.claudeStatusline).
-{ config, osConfig, lib, pkgs, ... }:
+{
+  config,
+  osConfig,
+  lib,
+  pkgs,
+  ...
+}:
 let
   inherit (lib) getExe;
 
   eww = config.programs.eww.package;
   hyprland = config.wayland.windowManager.hyprland.package; # for hyprctl
 
-  script = name: runtimeInputs:
+  script =
+    name: runtimeInputs:
     pkgs.writeShellApplication {
       inherit name runtimeInputs;
       text = builtins.readFile (./scripts + "/${name}.sh");
     };
 
   scripts = rec {
-    workspaces = script "workspaces" [ hyprland pkgs.jq pkgs.socat ];
-    window = script "window" [ hyprland pkgs.jq pkgs.socat ];
-    volume = script "volume" [ pkgs.wireplumber pkgs.pulseaudio pkgs.coreutils ];
-    brightness = script "brightness" [ pkgs.brightnessctl pkgs.coreutils ];
+    workspaces = script "workspaces" [
+      hyprland
+      pkgs.jq
+      pkgs.socat
+    ];
+    window = script "window" [
+      hyprland
+      pkgs.jq
+      pkgs.socat
+    ];
+    volume = script "volume" [
+      pkgs.wireplumber
+      pkgs.pulseaudio
+      pkgs.coreutils
+    ];
+    brightness = script "brightness" [
+      pkgs.brightnessctl
+      pkgs.coreutils
+    ];
     battery = script "battery" [ pkgs.jq ];
-    network = script "network" [ pkgs.networkmanager pkgs.jq pkgs.gnugrep pkgs.coreutils ];
-    bluetooth = script "bluetooth" [ pkgs.bluez pkgs.jq pkgs.gnused pkgs.util-linux eww ];
+    network = script "network" [
+      pkgs.networkmanager
+      pkgs.jq
+      pkgs.gnugrep
+      pkgs.coreutils
+    ];
+    bluetooth = script "bluetooth" [
+      pkgs.bluez
+      pkgs.jq
+      pkgs.gnused
+      pkgs.util-linux
+      eww
+    ];
     wifi-menu = script "wifi-menu" [
-      pkgs.networkmanager pkgs.jq pkgs.gawk pkgs.gnugrep pkgs.coreutils pkgs.util-linux eww
+      pkgs.networkmanager
+      pkgs.jq
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.coreutils
+      pkgs.util-linux
+      eww
     ];
     bt-menu = script "bt-menu" [
-      bluetooth pkgs.bluez pkgs.jq pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils pkgs.util-linux eww
+      bluetooth
+      pkgs.bluez
+      pkgs.jq
+      pkgs.gawk
+      pkgs.gnused
+      pkgs.gnugrep
+      pkgs.coreutils
+      pkgs.util-linux
+      eww
     ];
-    audio-menu = script "audio-menu" [ pkgs.pulseaudio pkgs.wireplumber pkgs.jq pkgs.coreutils ];
-    popup = script "popup" [ wifi-menu hyprland pkgs.jq pkgs.gawk pkgs.util-linux pkgs.coreutils eww ];
-    idle = script "idle" [ pkgs.systemd pkgs.jq pkgs.coreutils pkgs.libnotify eww ];
+    audio-menu = script "audio-menu" [
+      pkgs.pulseaudio
+      pkgs.wireplumber
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    popup = script "popup" [
+      wifi-menu
+      hyprland
+      pkgs.jq
+      pkgs.gawk
+      pkgs.util-linux
+      pkgs.coreutils
+      eww
+    ];
+    idle = script "idle" [
+      pkgs.systemd
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.libnotify
+      eww
+    ];
     claude = script "claude-usage" [ pkgs.jq ];
-    claude-statusline = script "claude-statusline" [ pkgs.jq pkgs.coreutils ];
-    claude-ask = script "claude-ask" [ eww hyprland pkgs.jq pkgs.coreutils pkgs.util-linux ];
-    claude-ask-hook = script "claude-ask-hook" [ claude-ask hyprland pkgs.jq pkgs.coreutils ];
-    battery-notify = script "battery-notify" [ battery pkgs.jq pkgs.libnotify pkgs.coreutils ];
-    bar = script "bar" [ eww hyprland pkgs.jq pkgs.socat pkgs.coreutils ];
-    powermenu = script "powermenu" [ eww hyprland pkgs.jq pkgs.gnugrep pkgs.systemd pkgs.uwsm ];
+    claude-statusline = script "claude-statusline" [
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    claude-ask = script "claude-ask" [
+      eww
+      hyprland
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
+    claude-ask-hook = script "claude-ask-hook" [
+      claude-ask
+      hyprland
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    battery-notify = script "battery-notify" [
+      battery
+      pkgs.jq
+      pkgs.libnotify
+      pkgs.coreutils
+    ];
+    bar = script "bar" [
+      eww
+      hyprland
+      pkgs.jq
+      pkgs.socat
+      pkgs.coreutils
+    ];
+    powermenu = script "powermenu" [
+      eww
+      hyprland
+      pkgs.jq
+      pkgs.gnugrep
+      pkgs.systemd
+      pkgs.uwsm
+    ];
   };
 
   yuck = pkgs.replaceVars ./eww.yuck {
@@ -74,14 +172,31 @@ let
 
   colors = config.lib.stylix.colors.withHashtag;
   palette = lib.concatMapStrings (n: "$" + n + ": ${colors.${n}};\n") [
-    "base00" "base01" "base02" "base03" "base04" "base05" "base06" "base07"
-    "base08" "base09" "base0A" "base0B" "base0C" "base0D" "base0E" "base0F"
+    "base00"
+    "base01"
+    "base02"
+    "base03"
+    "base04"
+    "base05"
+    "base06"
+    "base07"
+    "base08"
+    "base09"
+    "base0A"
+    "base0B"
+    "base0C"
+    "base0D"
+    "base0E"
+    "base0F"
   ];
-  scss = pkgs.writeText "eww.scss" (''
-    ${palette}
-    $mono: "${config.stylix.fonts.monospace.name}";
-    $font-size: ${toString config.stylix.fonts.sizes.desktop}pt;
-  '' + builtins.readFile ./eww.scss);
+  scss = pkgs.writeText "eww.scss" (
+    ''
+      ${palette}
+      $mono: "${config.stylix.fonts.monospace.name}";
+      $font-size: ${toString config.stylix.fonts.sizes.desktop}pt;
+    ''
+    + builtins.readFile ./eww.scss
+  );
 
   # ~/.config/eww is this whole directory, so the daemon and every `eww`
   # command in the yuck agree on the config dir (and so on the socket).
@@ -103,12 +218,14 @@ let
   # claude-ask cards when the user isn't at a terminal; see claude-ask-hook.
   claudeAskHook = {
     matcher = "AskUserQuestion";
-    hooks = [{
-      type = "command";
-      # profile path, not the store path: stable across rebuilds
-      command = "${config.home.profileDirectory}/bin/claude-ask-hook";
-      timeout = 1300; # up to 4 questions x 300s each
-    }];
+    hooks = [
+      {
+        type = "command";
+        # profile path, not the store path: stable across rebuilds
+        command = "${config.home.profileDirectory}/bin/claude-ask-hook";
+        timeout = 1300; # up to 4 questions x 300s each
+      }
+    ];
   };
 in
 {

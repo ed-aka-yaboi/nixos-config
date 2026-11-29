@@ -16,7 +16,12 @@
   xdg.configFile."clangd/config.yaml".text = lib.concatMapStringsSep "\n---\n" builtins.toJSON [
     {
       Diagnostics.ClangTidy = {
-        Add = [ "bugprone-*" "performance-*" "modernize-*" "readability-*" ];
+        Add = [
+          "bugprone-*"
+          "performance-*"
+          "modernize-*"
+          "readability-*"
+        ];
         Remove = [
           "bugprone-easily-swappable-parameters"
           "modernize-use-trailing-return-type"

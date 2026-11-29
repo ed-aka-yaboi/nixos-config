@@ -18,34 +18,32 @@
 
   pc = {
     systemImports = { config, nixos-hardware, ... }: {
-      imports =
-        with nixos-hardware.nixosModules;
-        [
-          common-gpu-nvidia
-          common-cpu-amd
-          common-pc
-          common-pc-ssd
+      imports = with nixos-hardware.nixosModules; [
+        common-gpu-nvidia
+        common-cpu-amd
+        common-pc
+        common-pc-ssd
 
-          {
-            hardware.nvidia = {
-              open = false;
-              prime.offload.enable = false;
-              modesetting.enable = true;
-              powerManagement = {
-                enable = true;
-              };
-              package = config.boot.kernelPackages.nvidiaPackages.stable;
+        {
+          hardware.nvidia = {
+            open = false;
+            prime.offload.enable = false;
+            modesetting.enable = true;
+            powerManagement = {
+              enable = true;
             };
+            package = config.boot.kernelPackages.nvidiaPackages.stable;
+          };
 
-            services.openssh.enable = true;
+          services.openssh.enable = true;
 
-            boot.kernelModules = [
-              "nvidia_drm"
-            ];
-          }
+          boot.kernelModules = [
+            "nvidia_drm"
+          ];
+        }
 
-          ./system/diskoTemplate.nix
-        ];
+        ./system/diskoTemplate.nix
+      ];
     };
     config = {
       user = "sigkill";
