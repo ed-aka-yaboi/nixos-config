@@ -179,13 +179,27 @@
 ;; Park it on workspace 9 without stealing focus, and keep it rendering while
 ;; hidden: without frame callbacks Chromium never acks CDP Input.* events, so
 ;; the agent's mouse/keyboard calls stall whenever workspace 9 isn't visible.
-;; Float at an ordinary laptop browser size, centred: tiling squeezed agent
-;; windows down to 456x177, cramped for clicks and an odd viewport for sites.
+;; Float big (most of the 1920x1164 below the bar), and cascade: each new
+;; agent window opens offset down-right from the last, so every session's
+;; title/edge stays visible and clickable (user's choice, 2026-11-29).
 (hl.window_rule {:name "claude-browser"
                  :match {:class "^claude-browser$"}
                  :workspace "9 silent"
                  :no_initial_focus true
                  :render_unfocused true
                  :float true
-                 :size "1280 800"
-                 :center true})
+                 :size "1500 950"})
+
+;; Place each new claude-browser window in the next of 5 cascade slots,
+;; counted from the agent windows already open (wraps after 5).
+(hl.on "window.open"
+       (fn [w]
+         (when (and w (= w.class "claude-browser"))
+           (var n 0)
+           (each [_ x (ipairs (hl.get_windows))]
+             (when (and (= x.class "claude-browser") (not= x.address w.address))
+               (set n (+ n 1))))
+           (let [i (% n 5)]
+             (hl.dispatch (hl.dsp.window.move {:x (+ 16 (* i 64))
+                                                :y (+ 48 (* i 36))
+                                                :window (.. "address:" w.address)}))))))
