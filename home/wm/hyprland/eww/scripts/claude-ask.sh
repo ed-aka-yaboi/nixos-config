@@ -80,7 +80,11 @@ cleanup() {
     rm -f "$dir/slot-$slot"
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# A trapped signal must also end the script, or `read` keeps waiting after
+# the card is gone. exit runs the EXIT trap (cleanup) exactly once.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 options=$(jq -cn '$ARGS.positional | to_entries
   | map((.value | split("\t")) as $p | {i: .key, label: $p[0], desc: ($p[1:] | join(" "))})' --args "${labels[@]}")
