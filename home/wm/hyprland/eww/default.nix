@@ -294,16 +294,18 @@ in
         settings="$HOME/.claude/settings.json"
         hook=${lib.escapeShellArg (builtins.toJSON claudeAskHook)}
         jq() { ${lib.getExe pkgs.jq} "$@"; }
-        merge='(.hooks.PreToolUse // []) as $pre
-          | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])'
-        if [[ -e $settings ]] && ! jq -e --argjson h "$hook" "($merge) == ." "$settings" >/dev/null 2>&1; then
-          tmp=$(mktemp "$settings.XXXXXX")
-          if jq --argjson h "$hook" "$merge" "$settings" >"$tmp"; then
-            chmod --reference="$settings" "$tmp"
-            run mv "$tmp" "$settings"
-            rm -f "$tmp" # only still there in dry-run mode
+        if [[ -e $settings ]]; then
+          if merged=$(jq --argjson h "$hook" '(.hooks.PreToolUse // []) as $pre
+              | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])' \
+              "$settings" 2>/dev/null); then
+            if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
+              tmp=$(mktemp "$settings.XXXXXX")
+              printf '%s\n' "$merged" >"$tmp"
+              chmod --reference="$settings" "$tmp"
+              run mv "$tmp" "$settings"
+              rm -f "$tmp" # only still there in dry-run mode
+            fi
           else
-            rm -f "$tmp"
             warnEcho "$settings isn't valid JSON; not adding the claude-ask hook"
           fi
         fi
