@@ -1,6 +1,14 @@
-[language-server.nix-lsp]
-command = "nil"
-args = ["--stdio"]
+[language-server.nixd]
+command = "nixd"
+
+# Option completion from the flake being edited (nixd evaluates ./. from the
+# project root). In this repo that's the NixOS and home-manager options; in
+# other projects these simply don't resolve.
+[language-server.nixd.config.nixd.options.nixos]
+expr = "(builtins.getFlake (builtins.toString ./.)).nixosConfigurations.thinkpad.options"
+
+[language-server.nixd.config.nixd.options.home-manager]
+expr = "(builtins.getFlake (builtins.toString ./.)).nixosConfigurations.thinkpad.options.home-manager.users.type.getSubOptions []"
 
 [language-server.clangd]
 command = "clangd"
@@ -60,8 +68,8 @@ auto-format = true
 [[language]]
 name = "nix"
 roots = ["flake.nix", ".git"]
-language-servers = ["nix-lsp"]
-formatter = { command = "nixpkgs-fmt" }
+language-servers = ["nixd"]
+formatter = { command = "nixfmt" }
 auto-format = true
 
 [[language]]

@@ -6,8 +6,8 @@
   ];
 
   home.packages = with pkgs; [
-    nil # nix lsp
-    nixpkgs-fmt # nix formatter
+    nixd # nix language server
+    nixfmt # nix formatter (the official style; also `nix fmt`)
   ];
 
   home.sessionVariables = {

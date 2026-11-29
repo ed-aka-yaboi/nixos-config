@@ -35,6 +35,9 @@
       options = import ./options.nix;
     in
     {
+      # `nix fmt`: nixfmt over every .nix file
+      formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.nixfmt-tree;
+
       # Terminal, editor and language tooling as a home-manager module, for
       # machines this flake doesn't manage (e.g. work). Import it into a
       # home-manager configuration and set `user` and `email`; nixpkgs needs
