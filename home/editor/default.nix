@@ -5,8 +5,17 @@
   inputs,
   ...
 }:
+let
+  # BQN isn't one of helix's bundled grammars. Build it from the same pinned
+  # tree-sitter-bqn source its queries come from (rather than `hx --grammar
+  # fetch/build`, which pinned a second, older revision).
+  bqnGrammar = pkgs.tree-sitter.buildGrammar {
+    language = "bqn";
+    version = "0-unstable-${inputs.tree-sitter-bqn.shortRev}";
+    src = inputs.tree-sitter-bqn;
+  };
+in
 {
-
   imports = [
     ./emacs.nix
   ];
@@ -143,12 +152,16 @@
     };
   };
 
-  xdg.configFile."helix/languages.toml".source = ./languages.toml;
+  programs.helix = {
+    languages = lib.importTOML ./languages.toml;
+    themes.nix-theme = import ./theme.nix { inherit config; };
+  };
 
-  xdg.configFile."helix/themes/nix-theme.toml".text = import ./theme.nix { inherit config; };
-
-  xdg.configFile."helix/runtime/queries/bqn" = {
-    source = "${inputs.tree-sitter-bqn}/queries";
-    recursive = true;
+  xdg.configFile = {
+    "helix/runtime/grammars/bqn.so".source = "${bqnGrammar}/parser";
+    "helix/runtime/queries/bqn" = {
+      source = "${inputs.tree-sitter-bqn}/queries";
+      recursive = true;
+    };
   };
 }
