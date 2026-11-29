@@ -71,7 +71,11 @@
   :master {:new_status "master"}
 
   :misc {:disable_splash_rendering true
-         :disable_hyprland_logo true}})
+         :disable_hyprland_logo true
+         ;; Hidden windows with render_unfocused (only the claude-browser rule)
+         ;; get frame callbacks at this rate. Chromium acks each CDP input
+         ;; event on a frame, so 15 (the default) made agent input ~1 s/event.
+         :render_unfocused_fps 60}})
 
 ;;; Animations ----------------------------------------------------------------
 ;; See https://wiki.hypr.land/configuring/core/animations/
@@ -175,8 +179,13 @@
 ;; Park it on workspace 9 without stealing focus, and keep it rendering while
 ;; hidden: without frame callbacks Chromium never acks CDP Input.* events, so
 ;; the agent's mouse/keyboard calls stall whenever workspace 9 isn't visible.
+;; Float at an ordinary laptop browser size, centred: tiling squeezed agent
+;; windows down to 456x177, cramped for clicks and an odd viewport for sites.
 (hl.window_rule {:name "claude-browser"
                  :match {:class "^claude-browser$"}
                  :workspace "9 silent"
                  :no_initial_focus true
-                 :render_unfocused true})
+                 :render_unfocused true
+                 :float true
+                 :size "1280 800"
+                 :center true})
