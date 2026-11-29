@@ -1,3 +1,5 @@
+# Command-line tools the editors lean on (formatters, linters, node for
+# LSPs), and a user-writable prefix for `npm install -g`.
 { pkgs, config, ... }:
 {
   home =

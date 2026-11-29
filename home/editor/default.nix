@@ -17,7 +17,7 @@ let
 in
 {
   imports = [
-    ./emacs.nix
+    ./tools.nix
   ];
 
   home.packages = with pkgs; [
