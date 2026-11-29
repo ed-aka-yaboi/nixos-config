@@ -33,6 +33,8 @@ in
 
   programs.helix = {
     enable = true;
+    languages = lib.importTOML ./languages.toml;
+    themes.nix-theme = import ./theme.nix { inherit config; };
     settings = {
       theme = "nix-theme";
       editor = {
@@ -150,11 +152,6 @@ in
             "R" = "𝕣";
           };
     };
-  };
-
-  programs.helix = {
-    languages = lib.importTOML ./languages.toml;
-    themes.nix-theme = import ./theme.nix { inherit config; };
   };
 
   xdg.configFile = {
