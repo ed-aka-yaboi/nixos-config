@@ -1,0 +1,103 @@
+# Plymouth script for the caster theme (see default.nix). The caster fires
+# the NixOS snowflake like a spell cube: it grows out of his raised hand, the
+# two drift apart until they reach the screen edges, and the snowflake keeps
+# tumbling. Plymouth calls refresh_callback 50 times a second.
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+Window.SetBackgroundTopColor(@background@);
+Window.SetBackgroundBottomColor(@background@);
+
+# The images are drawn for a screen @screenHeight@ pixels high
+fun fit(image) {
+  local.scale = H / @screenHeight@;
+  if (scale == 1) return image;
+  return image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
+}
+
+margin = W * 0.04;
+
+caster.image = fit(Image("caster.png"));
+caster.sprite = Sprite(caster.image);
+caster.sprite.SetOpacity(0);
+caster.y = (H - caster.image.GetHeight()) / 2;
+caster.from = (W - caster.image.GetWidth()) / 2;
+caster.to = margin;
+
+# One full tumble of the 3D snowflake, drawn ahead of time by snowflake.py
+for (i = 0; i < @logoFrames@; i++)
+  logo.turn[i] = fit(Image("logo-" + i + ".png"));
+logo.size = logo.turn[0].GetWidth();
+logo.sprite = Sprite();
+# Its centre: it grows just past the fingertips of the raised hand, then
+# flies right at that height
+logo.y = caster.y + caster.image.GetHeight() * 0.2;
+logo.from = caster.from + caster.image.GetWidth() + logo.size / 4;
+logo.to = W - margin - logo.size / 2;
+
+frame = 0;
+
+# 0 -> 1 over `length` frames, starting at frame `start`
+fun progress(start, length) {
+  return Math.Clamp((frame - start) / length, 0, 1);
+}
+
+fun refresh_callback() {
+  frame++;
+  local.appear = progress(0, 40);  # the caster fades in
+  local.launch = progress(40, 40); # the snowflake grows out of his hand
+  local.apart = 1 - progress(80, 150);
+  apart = 1 - apart * apart * apart; # both drift apart, easing out
+
+  caster.sprite.SetOpacity(appear);
+  caster.sprite.SetPosition(caster.from + (caster.to - caster.from) * apart, caster.y, 0);
+
+  if (launch > 0) {
+    local.size = logo.size * launch;
+    local.image = logo.turn[Math.Int(frame / 2) % @logoFrames@];
+    if (launch < 1) image = image.Scale(size, size);
+    logo.sprite.SetImage(image);
+    logo.sprite.SetPosition(
+      logo.from + (logo.to - logo.from) * apart - size / 2,
+      logo.y - size / 2,
+      1);
+  }
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# Prompts (the LUKS passphrase, and anything else boot asks), centred below
+
+ui = NULL;
+
+fun text(string, y) {
+  if (string == "") return NULL;
+  local.sprite = Sprite(Image.Text(string, @foreground@));
+  sprite.SetPosition((W - sprite.GetImage().GetWidth()) / 2, y, 2);
+  return sprite;
+}
+
+fun question_callback(question, answer) {
+  ui.question = text(question, H * 0.85);
+  ui.answer = text(answer, H * 0.9);
+}
+
+fun password_callback(question, bullets) {
+  local.dots = "";
+  for (local.n = 0; n < bullets; n++)
+    dots += "•";
+  question_callback(question, dots);
+}
+
+fun message_callback(message) {
+  ui.message = text(message, H * 0.78);
+}
+
+fun normal_callback() {
+  ui = NULL;
+}
+
+Plymouth.SetDisplayQuestionFunction(question_callback);
+Plymouth.SetDisplayPasswordFunction(password_callback);
+Plymouth.SetMessageFunction(message_callback);
+Plymouth.SetDisplayNormalFunction(normal_callback);

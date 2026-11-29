@@ -9,6 +9,7 @@
     ./wm/hyprland
     ./virtualisation.nix
     ./styling
+    ./boot-splash
   ];
 
   nix = {
@@ -42,7 +43,7 @@
     };
     tmp.useTmpfs = true;
 
-    # Graphical boot: Plymouth (themed by stylix) asks for the LUKS
+    # Graphical boot: Plymouth (theme in boot-splash/) asks for the LUKS
     # passphrase instead of a prompt among scrolling kernel messages; greetd
     # then autologs in, so it stays one password per boot. Esc shows the text.
     plymouth.enable = true;
