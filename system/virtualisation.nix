@@ -5,7 +5,6 @@
   environment.systemPackages = with pkgs; [
     virt-manager
     spice-gtk
-    swtpm
   ];
 
   virtualisation = {
