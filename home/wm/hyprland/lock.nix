@@ -1,89 +1,64 @@
-{ config, pkgs, ... }: {
-  home.packages = with pkgs; [
-    hyprlock
-    hypridle
-  ];
+# Lock screen (hyprlock) and idle handling (hypridle). Stylix colours the lock
+# screen; hypridle runs as a user service on graphical-session.target.
+{ config, lib, pkgs, ... }:
+let
+  brightnessctl = lib.getExe pkgs.brightnessctl;
+  hyprctl = "${config.wayland.windowManager.hyprland.package}/bin/hyprctl";
+  # The Hyprland config is Lua, so `hyprctl dispatch` takes a Lua dispatcher;
+  # the hyprlang form `dpms off` doesn't parse. "on"/"off", never a bare
+  # string: anything else toggles.
+  dpms = action: "${hyprctl} dispatch 'hl.dsp.dpms({action = \"${action}\"})'";
+  keyboard = "tpacpi::kbd_backlight";
+in
+{
+  programs.hyprlock = {
+    enable = true;
+    # just the layout; only what differs from hyprlock's defaults
+    settings.input-field = {
+      size = "200, 50";
+      outline_thickness = 3;
+      dots_size = 0.33;
+      dots_spacing = 0.15;
+      dots_center = false;
+      fade_timeout = 0; # hide the empty field straight away
+      fail_text = "<i>$FAIL <b>($ATTEMPTS)</b></i>";
+      position = "0, -20";
+    };
+  };
 
-  xdg.configFile = with config.lib.stylix.colors; {
-    "hypr/hyprlock.conf".text =
-      let
-        rgb = color: "rgb(${color})";
-      in
-      ''
-        background {
-          monitor =
-          path = 
-          color = ${rgb base00}
+  services.hypridle = {
+    enable = true;
+    settings = {
+      general = {
+        lock_cmd = "${lib.getExe' pkgs.procps "pidof"} hyprlock || ${lib.getExe config.programs.hyprlock.package}";
+        before_sleep_cmd = "loginctl lock-session";
+        after_sleep_cmd = dpms "on"; # so the screen doesn't need a key press to wake
+      };
+      listener = [
+        {
+          timeout = 150; # 2.5 min: keyboard backlight off
+          on-timeout = "${brightnessctl} -sd ${keyboard} set 0";
+          on-resume = "${brightnessctl} -rd ${keyboard}";
         }
-
-        input-field {
-          monitor =
-          size = 200, 50
-          outline_thickness = 3
-          dots_size = 0.33 # Scale of input-field height, 0.2 - 0.8
-          dots_spacing = 0.15 # Scale of dots' absolute size, 0.0 - 1.0
-          dots_center = false
-          dots_rounding = -1 # -1 default circle, -2 follow input-field rounding
-          outer_color = ${rgb base04}
-          inner_color = ${rgb base01}
-          font_color = ${rgb base05}
-          fade_on_empty = true
-          fade_timeout = 0 # Milliseconds before fade_on_empty is triggered.
-          placeholder_text = <i>Input Password...</i> # Text rendered in the input box when it's empty.
-          hide_input = false
-          rounding = -1 # -1 means complete rounding (circle/oval)
-          check_color = ${rgb base06}
-          fail_color = ${rgb base08} # if authentication failed, changes outer_color and fail message color
-          fail_text = <i>$FAIL <b>($ATTEMPTS)</b></i> # can be set to empty
-          fail_transition = 300 # transition time in ms between normal outer_color and fail_color
-          capslock_color = -1
-          numlock_color = -1
-          bothlock_color = -1 # when both locks are active. -1 means don't change outer color (same for above)
-          invert_numlock = false # change color if numlock is off
-          swap_font_color = false # see below
-
-          position = 0, -20
-          halign = center
-          valign = center
+        {
+          timeout = 290; # ~5 min: dim the screen
+          on-timeout = "${brightnessctl} -s set 10";
+          on-resume = "${brightnessctl} -r";
         }
-      '';
-    # timeout is in seconds
-    "hypr/hypridle.conf".text = ''
-      general {
-        lock_cmd = pidof hyprlock || hyprlock       # avoid starting multiple hyprlock instances.
-        before_sleep_cmd = loginctl lock-session    # lock before suspend.
-        after_sleep_cmd = hyprctl dispatch dpms on  # to avoid having to press a key twice to turn on the display.
-      }
-
-      listener {
-        timeout = 290                                # 2.5min.
-        on-timeout = brightnessctl -s set 10         # set monitor backlight to minimum, avoid 0 on OLED monitor.
-        on-resume = brightnessctl -r                 # monitor backlight restore.
-      }
-
-      # turn off keyboard backlight, comment out this section if you dont have a keyboard backlight.
-      listener {
-        timeout = 150                                          # 2.5min.
-        on-timeout = brightnessctl -sd rgb:kbd_backlight set 0 # turn off keyboard backlight.
-        on-resume = brightnessctl -rd rgb:kbd_backlight        # turn on keyboard backlight.
-      }
-
-      listener {
-        timeout = 1800                                 # 30 mins
-        on-timeout = loginctl lock-session            # lock screen when timeout has passed
-      }
-
-      listener {
-        timeout = 1900                                 # 30 mins + d
-        on-timeout = hyprctl dispatch dpms off        # screen off when timeout has passed
-        on-resume = hyprctl dispatch dpms on          # screen on when activity is detected after timeout has fired.
-      }
-
-      listener {
-        timeout = 3600                                # 1hr
-        on-timeout = systemctl suspend                # suspend pc
-      }
-    '';
+        {
+          timeout = 1800; # 30 min: lock
+          on-timeout = "loginctl lock-session";
+        }
+        {
+          timeout = 1900; # then turn the screen off
+          on-timeout = dpms "off";
+          on-resume = dpms "on";
+        }
+        {
+          timeout = 3600; # 1 h: suspend
+          on-timeout = "systemctl suspend";
+        }
+      ];
+    };
   };
 }
-

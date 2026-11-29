@@ -31,12 +31,8 @@
              :scale 1})
 
 ;;; Autostart (replaces exec-once) --------------------------------------------
-;; The bar (eww) is a systemd user service bound to graphical-session.target,
-;; see home/wm/hyprland/eww.
-
-(hl.on "hyprland.start"
-       (fn []
-         (hl.exec_cmd (app "hypridle"))))
+;; Nothing to start here: the bar (eww) and hypridle are systemd user services
+;; bound to graphical-session.target, see home/wm/hyprland/eww and lock.nix.
 
 ;;; Environment ---------------------------------------------------------------
 
