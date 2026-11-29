@@ -81,6 +81,8 @@
         ];
         # what system/home-manager.nix passes as extraSpecialArgs
         _module.args = { inherit inputs; };
+        # the build fixes NixOS applies to its pkgs (system/default.nix)
+        nixpkgs.overlays = [ (import ./overlays/fixes.nix) ];
       };
 
       nixosConfigurations = nixpkgs.lib.genAttrs [ "thinkpad" "pc" ] mkHost // {
