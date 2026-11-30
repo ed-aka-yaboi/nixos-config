@@ -10,7 +10,4 @@
     ./home-manager.nix
     inputs.stylix.nixosModules.stylix
   ];
-
-  # home-manager uses this pkgs too (useGlobalPkgs)
-  nixpkgs.overlays = [ (import ../overlays/fixes.nix) ];
 }

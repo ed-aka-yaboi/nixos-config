@@ -12,7 +12,7 @@
 
   home = {
     packages = with pkgs; [
-      anki # build fix in overlays/fixes.nix
+      anki
       bashmount
       brightnessctl
       chromium

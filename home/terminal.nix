@@ -16,7 +16,7 @@
   home.packages = with pkgs; [
     bat
     claude-code
-    codex # build fix in overlays/fixes.nix
+    codex
     dig
     dust
     fd
