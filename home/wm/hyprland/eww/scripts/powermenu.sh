@@ -32,7 +32,7 @@ open() {
   local monitor
   monitor=$(hyprctl -j monitors | jq -r 'first(.[] | select(.focused)) | .name')
   eww update pm_selected=0 # start on lock, the harmless one
-  eww open powermenu --arg monitor="$monitor" >/dev/null
+  eww --no-daemonize open powermenu --arg monitor="$monitor" >/dev/null
   submap powermenu
 }
 

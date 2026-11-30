@@ -101,7 +101,7 @@ open_at_pointer() { # NAME MONITOR
     eww close "${ids[@]}" >/dev/null 2>&1 || true
   fi
   reset_state
-  eww open "$name" --arg monitor="$monitor" --arg x="${x}px"
+  eww --no-daemonize open "$name" --arg monitor="$monitor" --arg x="${x}px"
   echo "$name $monitor" >"$state/open"
   if [[ $name == wifi-menu ]]; then
     wifi-menu scan auto

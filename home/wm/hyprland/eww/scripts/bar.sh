@@ -10,7 +10,7 @@ eww daemon --no-daemonize &
 daemon=$!
 trap 'kill "$daemon" ${watcher:+"$watcher"} 2>/dev/null || true' EXIT
 
-# `eww open` starts a second daemon of its own if ours isn't listening yet
+# wait for our daemon to listen before opening any bars
 for _ in $(seq 100); do
   eww ping >/dev/null 2>&1 && break
   kill -0 "$daemon" 2>/dev/null || exit 1
@@ -19,12 +19,17 @@ done
 
 monitors() { hyprctl monitors -j | jq -r '.[].name'; }
 
-# GTK may not know a new output for a moment after Hyprland announces it, and
-# `eww open` fails until it does; retry instead of dying.
+# Open MONITOR's bar, retrying: GTK may not know a new output for a moment
+# after Hyprland announces it, and `eww open` fails until it does. The daemon
+# can also be slow to answer, as it reloads itself when an output appears,
+# right as we open that output's bar. A plain `eww open` waits 100ms for the
+# reply, then starts a second daemon of its own, which draws a second bar;
+# --no-daemonize makes it fail instead. The daemon still runs the late
+# request, and reopening the same id replaces the bar, so a retry is harmless.
 open_bar() { # MONITOR
   local try
   for try in 1 2 3 4 5 6 7 8 9 10; do
-    if eww open bar --id "bar-$1" --arg "monitor=$1" >/dev/null 2>&1; then
+    if eww --no-daemonize open bar --id "bar-$1" --arg "monitor=$1" >/dev/null 2>&1; then
       return 0
     fi
     sleep "0.$try"

@@ -90,7 +90,7 @@ options=$(jq -cn '$ARGS.positional | to_entries
   | map((.value | split("\t")) as $p | {i: .key, label: $p[0], desc: ($p[1:] | join(" "))})' --args "${labels[@]}")
 monitor=$(hyprctl monitors -j | jq -r '(map(select(.focused)) + .)[0].name')
 
-eww open claude-ask --id "$id" \
+eww --no-daemonize open claude-ask --id "$id" \
   --arg "monitor=$monitor" \
   --arg "id=$id" \
   --arg "title=$title" \

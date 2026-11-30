@@ -10,6 +10,10 @@
 # The eww-bar user service owns the eww daemon and keeps one bar open per
 # monitor. battery-notify sends the low battery warning; UPower hibernates.
 #
+# Every `eww open` passes --no-daemonize. Without it, a client that gets no
+# reply from the daemon within 100ms starts a second daemon of its own, with
+# its own copy of the window (see open_bar in scripts/bar.sh).
+#
 # Claude usage: Claude Code's status line input carries the plan rate limits,
 # so `claude-statusline` (installed below) caches them for the bar and prints
 # Claude Code's status line. Activation points Claude Code at it (see
