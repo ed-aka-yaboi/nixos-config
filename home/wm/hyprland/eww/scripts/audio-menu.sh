@@ -79,14 +79,15 @@ sources() {
 }
 
 mic() {
-  local out vol pct muted=false icon=󰍬
-  if ! out=$(LC_ALL=C wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null); then
+  local out pct muted=false icon=󰍬
+  local re='^Volume: ([0-9]+)\.([0-9]{2})'
+  # wpctl exits 0 even without a usable default source (see volume.sh)
+  out=$(LC_ALL=C wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || true
+  if [[ ! $out =~ $re ]]; then
     printf '{"volume":0,"muted":true,"icon":"󰍭"}\n'
     return
   fi
-  vol=${out#Volume: }
-  vol=${vol%% *}
-  pct=$((10#${vol/./}))
+  pct=$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))
   if [[ $out == *MUTED* ]]; then
     muted=true
     icon=󰍭

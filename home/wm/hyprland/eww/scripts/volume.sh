@@ -9,16 +9,18 @@
 sink=@DEFAULT_AUDIO_SINK@
 
 state() {
-  local out vol pct muted=false icon
-  # C locale: the parsing below expects "0.45", not "0,45"
-  if ! out=$(LC_ALL=C wpctl get-volume "$sink" 2>/dev/null); then
+  local out pct muted=false icon
+  # "Volume: 0.45" or "Volume: 0.45 [MUTED]"; wpctl always prints 2 decimals
+  local re='^Volume: ([0-9]+)\.([0-9]{2})'
+  # C locale: the parsing below expects "0.45", not "0,45". Without a usable
+  # default sink (none set, or it vanished mid-switch) wpctl prints only to
+  # stderr and still exits 0, so check what it printed, not its status.
+  out=$(LC_ALL=C wpctl get-volume "$sink" 2>/dev/null) || true
+  if [[ ! $out =~ $re ]]; then
     printf '{"volume":0,"muted":true,"icon":"󰖁"}\n'
     return
   fi
-  # "Volume: 0.45" or "Volume: 0.45 [MUTED]"; wpctl always prints 2 decimals
-  vol=${out#Volume: }
-  vol=${vol%% *}
-  pct=$((10#${vol/./}))
+  pct=$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))
   [[ $out == *MUTED* ]] && muted=true
   if [[ $muted == true ]]; then
     icon=󰝟
