@@ -157,6 +157,40 @@
     };
   };
 
+  # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
+  # there), so merge the attribution keys in rather than managing the file.
+  # Empty strings drop the Co-Authored-By trailer from commits and the
+  # "Generated with Claude Code" line from PR bodies. Other attribution keys
+  # are left as they are.
+  home.activation.claudeAttribution = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    settings="$HOME/.claude/settings.json"
+    attribution=${
+      lib.escapeShellArg (
+        builtins.toJSON {
+          commit = "";
+          pr = "";
+        }
+      )
+    }
+    jq() { ${lib.getExe pkgs.jq} "$@"; }
+    run mkdir -p "$HOME/.claude"
+    if [[ ! -e $settings ]]; then
+      run sh -c 'echo "{}" > "$1"' _ "$settings"
+    fi
+    if merged=$(jq --argjson a "$attribution" '.attribution = ((.attribution // {}) + $a)' \
+        "$settings" 2>/dev/null); then
+      if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
+        tmp=$(mktemp "$settings.XXXXXX")
+        printf '%s\n' "$merged" >"$tmp"
+        chmod --reference="$settings" "$tmp"
+        run mv "$tmp" "$settings"
+        rm -f "$tmp" # only still there in dry-run mode
+      fi
+    else
+      warnEcho "$settings isn't valid JSON; not turning off Claude Code's attribution"
+    fi
+  '';
+
   services.gpg-agent = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     enable = true;
     defaultCacheTtl = 1800;
