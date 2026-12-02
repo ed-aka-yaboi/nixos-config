@@ -39,6 +39,10 @@ let
   # peers whose cache we can check, so use
   cachePeers = lib.filter (peer: cacheKeys ? ${peer}) peers;
   cacheKeyDir = "/var/lib/nix-peer-cache";
+  # While this file exists, this host leaves the others alone: no remote
+  # builds, no downloads from their caches (to save a metered connection).
+  # The main user owns the directory, so the bar toggles it without sudo.
+  offFlag = "/var/lib/nix-peer-use/off";
 
   cachePort = 5000; # harmonia
   loadPort = 5001; # nix-peer-load
@@ -94,10 +98,13 @@ let
     text = ''
       host=$1
       port=$2
-      if ${tsPing} >/dev/null 2>&1; then
+      if [[ -e ${offFlag} ]]; then
+        echo "peers are turned off here (${offFlag}); skipping $host's cache" >&2
+      elif ${tsPing} >/dev/null 2>&1; then
         exec tailscale nc "$host" "$port"
+      else
+        echo "$host is not answering over Tailscale; skipping its cache" >&2
       fi
-      echo "$host is not answering over Tailscale; skipping its cache" >&2
       # read the request first, so closing doesn't reset the connection
       # before Lix has read the reply
       while IFS= read -r -t 2 line && [[ -n ''${line%$'\r'} ]]; do :; done
@@ -173,7 +180,9 @@ let
       for spec in "''${builders[@]}"; do
         IFS='=' read -r host usable unusable <<<"$spec"
 
-        if ! ping=$(${tsPing} 2>&1); then
+        if [[ -e ${offFlag} ]]; then
+          state="turned off here"
+        elif ! ping=$(${tsPing} 2>&1); then
           state="not answering"
         elif [[ $ping == *"via DERP("* || $ping == *"via peer-relay("* ]]; then
           state="relayed, not direct"
@@ -270,6 +279,7 @@ in
   systemd = lib.mkMerge (
     [
       {
+        tmpfiles.rules = [ "d ${dirOf offFlag} 0755 ${config.my.user} users -" ];
         sockets.nix-peer-load = {
           wantedBy = [ "sockets.target" ];
           listenStreams = [ (toString loadPort) ];

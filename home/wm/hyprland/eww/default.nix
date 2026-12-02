@@ -71,6 +71,10 @@ let
       pkgs.coreutils
     ];
     battery = script "battery" [ pkgs.jq ];
+    peers = script "peers" [
+      pkgs.jq
+      pkgs.coreutils
+    ];
     network = script "network" [
       pkgs.networkmanager
       pkgs.jq
@@ -183,6 +187,7 @@ let
       network = getExe scripts.network;
       bluetooth = getExe scripts.bluetooth;
       idle = getExe scripts.idle;
+      peers = getExe scripts.peers;
       claude = getExe scripts.claude;
       wifi-menu = getExe scripts.wifi-menu;
       bt-menu = getExe scripts.bt-menu;

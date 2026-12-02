@@ -47,6 +47,11 @@
   :initial "{\"active\":false,\"halves\":12,\"timeout\":\"6h\",\"remaining\":\"\",\"short\":\"\",\"icon\":\"󰛊\",\"tooltip\":\"\"}"
   "@idle@ status")
 
+;; whether this machine uses the other hosts' Nix caches and builders
+(defpoll peers :interval "5s"
+  :initial "{\"available\":false,\"on\":false,\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
+  "@peers@ status")
+
 (defpoll claude :interval "30s"
   :initial "{\"available\":false,\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\",\"tooltip\":\"\"}"
   "@claude@")
@@ -229,6 +234,7 @@
       (volume-control :monitor monitor)
       (brightness-control :monitor monitor)
       (idle-toggle :monitor monitor)
+      (peers-toggle)
       (bluetooth-status :monitor monitor)
       (network-status :monitor monitor)
       (clock :monitor monitor))))
@@ -275,6 +281,17 @@
         (revealer :reveal {idle_inhibit.active} :transition "slideleft" :duration "0ms"
           (label :class "remaining" :xalign 0
                  :text {idle_inhibit.short}))))))
+
+;; Click to stop or allow remote builds and downloads from the other hosts'
+;; caches, e.g. on a phone hotspot. The tooltip says what each host is doing.
+(defwidget peers-toggle []
+  (revealer :reveal {peers.available} :transition "slideleft" :duration "0ms"
+    (button :class "seg peers ${peers.on ? 'on' : 'off'}" :timeout "3s"
+            :tooltip {peers.tooltip}
+            :onclick "@peers@ toggle && @eww@ update peers=\"$(@peers@ status)\""
+      (box :space-evenly false :spacing 6
+        (label :class "icon" :text {peers.icon})
+        (label :class "value" :text {peers.text})))))
 
 (defwidget claude-usage [monitor]
   (eventbox :onhover "@popup@ hover claude-menu ${monitor}"

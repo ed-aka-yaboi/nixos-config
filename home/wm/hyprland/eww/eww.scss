@@ -132,6 +132,15 @@ button.seg:hover,
   }
 }
 
+// other hosts' caches and builders: muted when turned off
+.peers.off {
+  color: $muted;
+
+  .icon {
+    color: $muted;
+  }
+}
+
 // idle inhibitor: quiet when off, unmissable when on
 .idle {
   &.off .icon {
