@@ -8,6 +8,7 @@
     ./diskoTemplate.nix
     ./configuration.nix
     ./home-manager.nix
+    ./nix-peers.nix
     inputs.stylix.nixosModules.stylix
   ];
 }

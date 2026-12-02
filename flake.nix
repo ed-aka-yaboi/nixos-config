@@ -1,15 +1,6 @@
 {
   description = "NixOS configuration";
 
-  nixConfig = {
-    extra-substituters = [
-      "https://nix-community.cachix.org"
-    ];
-    extra-trusted-public-keys = [
-      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-    ];
-  };
-
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
@@ -53,16 +44,21 @@
     inputs@{ nixpkgs, ... }:
     let
       # Each host is hosts/<name> (its hardware and my.* facts) on top of the
-      # shared system/. Modules get the flake inputs as `inputs`, and the
-      # host names as `hosts` (home/tailscale-ssh.nix makes update-<host>).
+      # shared system/. Modules get the flake inputs as `inputs`, the host
+      # names as `hosts` (home/tailscale-ssh.nix makes update-<host>), and
+      # `remoteBuilders` (system/nix-peers.nix).
       hosts = [
         "thinkpad"
         "pc"
       ];
+      # host -> the hosts it hands builds to, while they are idle
+      remoteBuilders = {
+        thinkpad = [ "pc" ];
+      };
       mkHost =
         name:
         nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs hosts; };
+          specialArgs = { inherit inputs hosts remoteBuilders; };
           modules = [
             ./hosts/${name}
             ./system

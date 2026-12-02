@@ -20,6 +20,12 @@
         "flakes"
       ];
       trusted-users = [ "@wheel" ];
+      # prebuilt nix-community packages; set here rather than as the flake's
+      # nixConfig, which every machine would have to approve by hand
+      extra-substituters = [ "https://nix-community.cachix.org" ];
+      extra-trusted-public-keys = [
+        "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      ];
       # keep build inputs of live paths, so GC doesn't throw away dev shells' sources
       keep-outputs = true;
       keep-derivations = true;
