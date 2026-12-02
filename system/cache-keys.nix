@@ -5,4 +5,6 @@
 #   ssh ts.<host> cat /var/lib/nix-peer-cache/public
 # A reinstall makes a new key: update it here.
 {
+  thinkpad = "thinkpad-peer-1:B0SEg9Pq3AeYP0ERErNfdp0ZOSDlZz9oLc+37ap0R88=";
+  pc = "pc-peer-1:CDV9gUP4Vqc35oYQ76SEsHvGwMGycvqYch/8XL/s3Hc=";
 }

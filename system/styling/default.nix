@@ -13,6 +13,10 @@ in
 {
   stylix = {
     enable = true;
+    # Stylix's master still says release 26.11 while nixos-unstable is 27.05
+    # (as of 2026-12-02), which warns on every build. Drop this once
+    # stylix/release.nix moves to 27.05.
+    enableReleaseChecks = false;
     image = wallpaper;
 
     base16Scheme = theme;
