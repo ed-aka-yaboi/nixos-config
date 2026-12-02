@@ -114,6 +114,10 @@
       KbdInteractiveAuthentication = false;
       # ssh -R to a unix socket replaces a stale one (cc-peer-tunnel)
       StreamLocalBindUnlink = true;
+      # drop clients that vanished (a laptop asleep) within ~90s, closing
+      # their forwards, instead of after TCP's ~2h
+      ClientAliveInterval = 30;
+      ClientAliveCountMax = 3;
     };
 
     pulseaudio.enable = false;

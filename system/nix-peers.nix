@@ -276,6 +276,9 @@ in
         # this host's cache signing key, made once; the secret stays here
         services.nix-peer-cache-key = {
           description = "Make this host's Nix cache signing key";
+          # at boot, not only when harmonia first gets a request: until its
+          # public key is in cache-keys.nix, nobody asks
+          wantedBy = [ "multi-user.target" ];
           requiredBy = [ "harmonia.service" ];
           before = [ "harmonia.service" ];
           unitConfig.ConditionPathExists = "!${cacheKeyDir}/secret";

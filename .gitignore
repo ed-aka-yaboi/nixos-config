@@ -1,1 +1,3 @@
 result/
+# the Claude prompt is committed only encrypted (home/claude/main.md.gpg)
+home/claude/main.md
