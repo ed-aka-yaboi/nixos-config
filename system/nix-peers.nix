@@ -4,9 +4,11 @@
 # Binary cache: every host serves its store with harmonia on the tailnet.
 # Each host reaches the others' through a local port (127.0.0.1:<port>) that
 # forwards over `tailscale nc`, so no Tailscale address or domain is written
-# here. Paths are not signed; `trusted` accepts them because only the named
-# peer can answer through Tailscale. An offline peer fails fast (ts-nc pings
-# first) and, with `fallback`, Lix just skips that cache for a minute.
+# here. Paths are not signed; `trusted` accepts them because the forwarder
+# only connects to a node of this tailnet (tailscale ping refuses others)
+# under that host's name. When the peer is off, the forwarder answers HTTP
+# 421, which Lix neither retries nor caches as "missing": with `fallback` it
+# just skips that cache for a minute.
 #
 # Remote builds: a host listed in flake.nix's `remoteBuilders` checks its
 # builders every 15s (nix-peer-builders). A builder is used only while it
@@ -14,9 +16,11 @@
 # CPU goes to things other than Nix, i.e. nobody is gaming or compiling on
 # it. Builds run in its nix-daemon (ssh-ng forwards there), so the builds we
 # send it don't count as busy. Lix rereads the machines file for every
-# derivation, so this takes effect without restarting anything. Builds
-# already running there finish there; the builder runs them at batch/idle
-# priority so they yield to whoever is using it.
+# derivation. An unavailable builder stays in the file, marked with a feature
+# no derivation asks for: an empty file would make Lix stop asking the build
+# hook for the rest of that `nix` run. Builds already running on a builder
+# finish there, at idle CPU priority so they yield to whoever is using it,
+# and the builder doesn't suspend until they are done.
 {
   config,
   lib,
@@ -32,24 +36,27 @@ let
   isBuilder = lib.any (lib.elem hostName) (lib.attrValues remoteBuilders);
   hostKeys = import ./host-keys.nix;
 
-  cachePort = 5000; # harmonia, on tailscale0
-  loadPort = 5001; # nix-peer-load, on tailscale0
+  cachePort = 5000; # harmonia
+  loadPort = 5001; # nix-peer-load
   # 127.0.0.1 port that forwards to a peer's cache, fixed per host
   forwardPort = peer: 5100 + lib.lists.findFirstIndex (h: h == peer) null hosts;
 
   busyPercent = 10; # of all CPUs, in use outside Nix
 
+  # Succeeds when HOST is a node of this tailnet and answers, directly or
+  # through a relay; prints how it answered.
+  tsPing = ''tailscale ping --c 1 --until-direct=false --timeout 2s "$host"'';
+
   # ts-nc HOST PORT: a byte stream to HOST:PORT over Tailscale, for ssh's
-  # ProxyCommand and the cache forwarders. HOST may carry the "ts." prefix.
-  # Fails at once when HOST does not answer, instead of hanging on a peer
-  # that is asleep.
+  # ProxyCommand. HOST may carry the "ts." prefix. Fails at once when HOST
+  # does not answer, instead of hanging on a peer that is asleep.
   ts-nc = pkgs.writeShellApplication {
     name = "ts-nc";
     runtimeInputs = [ pkgs.tailscale ];
     text = ''
       host=''${1#ts.}
       port=$2
-      if ! tailscale ping --c 1 --timeout 2s "$host" >/dev/null 2>&1; then
+      if ! ${tsPing} >/dev/null 2>&1; then
         echo "ts-nc: $host is not answering over Tailscale" >&2
         exit 1
       fi
@@ -57,8 +64,28 @@ let
     '';
   };
 
+  # nix-peer-cache-forward HOST PORT, on a socket-activated connection:
+  # relays it to HOST:PORT over Tailscale, or answers 421 if HOST is off.
+  nix-peer-cache-forward = pkgs.writeShellApplication {
+    name = "nix-peer-cache-forward";
+    runtimeInputs = [ pkgs.tailscale ];
+    text = ''
+      host=$1
+      port=$2
+      if ${tsPing} >/dev/null 2>&1; then
+        exec tailscale nc "$host" "$port"
+      fi
+      echo "$host is not answering over Tailscale; skipping its cache" >&2
+      # read the request first, so closing doesn't reset the connection
+      # before Lix has read the reply
+      while IFS= read -r -t 2 line && [[ -n ''${line%$'\r'} ]]; do :; done
+      printf 'HTTP/1.1 421 Peer Not Answering\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
+    '';
+  };
+
   # Prints the share (0-100) of this machine's CPU time, over 2 seconds,
-  # spent outside nix-daemon: what a person here is doing.
+  # spent outside nix-daemon: what a person here is doing. Lix runs a
+  # nix-daemon@ instance per connection, in system-nix\x2ddaemon.slice.
   nix-peer-load = pkgs.writeShellApplication {
     name = "nix-peer-load";
     runtimeInputs = [
@@ -67,15 +94,21 @@ let
       pkgs.getconf
     ];
     text = ''
-      cg=/sys/fs/cgroup/system.slice/nix-daemon.service/cpu.stat
+      cgroups=(
+        '/sys/fs/cgroup/system.slice/system-nix\x2ddaemon.slice/cpu.stat'
+        /sys/fs/cgroup/system.slice/nix-daemon.service/cpu.stat
+      )
       usec_per_tick=$(( 1000000 / $(getconf CLK_TCK) ))
 
       # busy and total CPU time, and nix-daemon's, all in microseconds
       sample() {
-        local nix=0 user nice system idle iowait irq softirq steal
-        if [[ -r $cg ]]; then
-          nix=$(awk '$1 == "usage_usec" { print $2 }' "$cg")
-        fi
+        local nix=0 cg usage user nice system idle iowait irq softirq steal
+        for cg in "''${cgroups[@]}"; do
+          if [[ -r $cg ]]; then
+            usage=$(awk '$1 == "usage_usec" { print $2 }' "$cg")
+            nix=$(( nix + usage ))
+          fi
+        done
         read -r _ user nice system idle iowait irq softirq steal _ </proc/stat
         local busy=$(( user + nice + system + irq + softirq + steal ))
         echo "$(( busy * usec_per_tick )) $(( (busy + idle + iowait) * usec_per_tick )) $nix"
@@ -85,8 +118,8 @@ let
       sleep 2
       read -r busy2 total2 nix2 < <(sample)
 
-      # nix-daemon is socket-activated; if it stopped in between, its
-      # counter reset, so count none of its time
+      # the slice goes away when no daemon instance is left, resetting its
+      # counter; then count none of the daemon's time
       nix=$(( nix2 - nix1 ))
       if (( nix < 0 )); then nix=0; fi
       other=$(( busy2 - busy1 - nix ))
@@ -96,9 +129,9 @@ let
     '';
   };
 
-  # Rewrites /run/nix-peer-builders/machines with the builders usable now.
-  # A builder goes in after two idle checks in a row (so a pause in a game
-  # doesn't invite builds) and out at the first busy one.
+  # Rewrites /run/nix-peer-builders/machines. A builder becomes usable after
+  # two idle checks in a row (so a pause in a game doesn't invite builds)
+  # and unusable at the first check that isn't idle.
   nix-peer-builders = pkgs.writeShellApplication {
     name = "nix-peer-builders";
     runtimeInputs = [
@@ -109,18 +142,22 @@ let
     text = ''
       dir=/run/nix-peer-builders
       lines=()
-      # host=machines-file-line
-      builders=(${lib.escapeShellArgs (map (b: "${b}=${machineLine b}") builders)})
+      # host=usable-line=unusable-line
+      builders=(${
+        lib.escapeShellArgs (map (b: "${b}=${machineLine b "-"}=${machineLine b unusable}") builders)
+      })
 
       for spec in "''${builders[@]}"; do
-        host=''${spec%%=*}
-        line=''${spec#*=}
+        IFS='=' read -r host usable unusable <<<"$spec"
 
-        if ! ping=$(tailscale ping --c 1 --timeout 2s "$host" 2>&1); then
-          state="unreachable"
-        elif [[ $ping == *"via DERP"* ]]; then
+        if ! ping=$(${tsPing} 2>&1); then
+          state="not answering"
+        elif [[ $ping == *"via DERP("* || $ping == *"via peer-relay("* ]]; then
           state="relayed, not direct"
-        elif ! load=$(timeout 8 ts-nc "$host" ${toString loadPort}) || [[ ! $load =~ ^[0-9]+$ ]]; then
+        # stdin stays open: tailscale nc quits at EOF on either side, which
+        # would be before the 2s reading arrives
+        elif ! load=$(timeout 8 ts-nc "$host" ${toString loadPort} < <(sleep 9)) \
+          || [[ ! $load =~ ^[0-9]+$ ]]; then
           state="no load reading"
         elif (( load >= ${toString busyPercent} )); then
           state="busy ($load% CPU outside Nix)"
@@ -135,9 +172,10 @@ let
         echo "$idle" >"$dir/$host.idle"
 
         if (( idle >= 2 )); then
-          lines+=("$line")
+          lines+=("$usable")
           use="building there"
         else
+          lines+=("$unusable")
           use="building here"
         fi
         if [[ $use != "$(cat "$dir/$host.use" 2>/dev/null || true)" ]]; then
@@ -146,10 +184,7 @@ let
         fi
       done
 
-      new=""
-      if (( ''${#lines[@]} > 0 )); then
-        new=$(printf '%s\n' "''${lines[@]}")
-      fi
+      new=$(printf '%s\n' "''${lines[@]}")
       if [[ $new != "$(cat "$dir/machines" 2>/dev/null || true)" ]]; then
         printf '%s\n' "$new" >"$dir/machines.tmp"
         mv "$dir/machines.tmp" "$dir/machines"
@@ -157,11 +192,15 @@ let
     '';
   };
 
+  # Mandatory feature that no derivation asks for: Lix declines the builder
+  # for each build, without giving up on the build hook.
+  unusable = "nix-peer-unusable";
+
   # Lix machines file line. Your user's key gets in as your (trusted) user;
-  # root reads it here. Same platform and the usual NixOS system features
-  # as this host is assumed.
+  # root reads it here. Same platform and the usual NixOS system features as
+  # this host are assumed.
   machineLine =
-    builder:
+    builder: mandatory:
     lib.concatStringsSep " " [
       "ssh-ng://${config.my.user}@ts.${builder}"
       pkgs.stdenv.hostPlatform.system
@@ -169,9 +208,32 @@ let
       "4" # builds at once; each uses all its cores
       "1"
       "benchmark,big-parallel,kvm,nixos-test"
-      "-"
+      mandatory
       "-"
     ];
+
+  # On a builder: blocks sleep while any build runs (local or sent here).
+  # Held by root, because logind ignores the inhibitors of the user who asks
+  # to suspend (hypridle runs as the main user). hypridle's suspend is
+  # refused while this holds, and isn't retried: the machine then stays on
+  # until its next idle timeout.
+  nix-build-keep-awake = pkgs.writeShellApplication {
+    name = "nix-build-keep-awake";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.procps
+      config.systemd.package
+    ];
+    text = ''
+      while true; do
+        if pgrep -G nixbld >/dev/null; then
+          systemd-inhibit --what=sleep --who="Nix" --why="Nix is building" --mode=block \
+            bash -c 'while pgrep -G nixbld >/dev/null; do sleep 20; done'
+        fi
+        sleep 20
+      done
+    '';
+  };
 in
 {
   # `ssh ts.<host>`, for every user including root (remote builds)
@@ -196,6 +258,8 @@ in
     settings.bind = "[::]:${toString cachePort}";
   };
 
+  # tailscaled's own firewall rules already let tailnet traffic in, so these
+  # only matter if that ever changes; the LAN never sees these ports.
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [
     cachePort
     loadPort
@@ -214,6 +278,8 @@ in
           serviceConfig = {
             ExecStart = lib.getExe nix-peer-load;
             StandardOutput = "socket";
+            StandardError = "journal";
+            CollectMode = "inactive-or-failed";
             DynamicUser = true;
             ProtectSystem = "strict";
             ProtectHome = true;
@@ -231,8 +297,11 @@ in
       services."nix-peer-cache-${peer}@" = {
         description = "Forward to ${peer}'s Nix cache over Tailscale";
         serviceConfig = {
-          ExecStart = "${lib.getExe ts-nc} ${peer} ${toString cachePort}";
+          ExecStart = "${lib.getExe nix-peer-cache-forward} ${peer} ${toString cachePort}";
           StandardInput = "socket";
+          StandardOutput = "socket";
+          StandardError = "journal";
+          CollectMode = "inactive-or-failed";
           DynamicUser = true;
           ProtectSystem = "strict";
           ProtectHome = true;
@@ -258,6 +327,16 @@ in
         };
       };
     }
+    ++ lib.optional isBuilder {
+      services.nix-build-keep-awake = {
+        description = "Keep the machine awake while Nix builds";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = lib.getExe nix-build-keep-awake;
+          Restart = "always";
+        };
+      };
+    }
   );
 
   nix = {
@@ -268,7 +347,8 @@ in
       extra-substituters = map (
         peer: "http://127.0.0.1:${toString (forwardPort peer)}?trusted=1&priority=60"
       ) peers;
-      # a peer that is off is skipped, not a failed build
+      # a peer that is off is skipped, not a failed build. Also applies to
+      # the public caches: a failed download there means building instead.
       fallback = true;
       # don't wait 5 minutes on a peer that stalls mid-download
       stalled-download-timeout = 30;
@@ -280,7 +360,9 @@ in
     };
   }
   // lib.optionalAttrs isBuilder {
-    daemonCPUSchedPolicy = "batch";
+    # builds yield the CPU to anything else; the IO class only has an effect
+    # with an IO scheduler other than "none"
+    daemonCPUSchedPolicy = "idle";
     daemonIOSchedClass = "idle";
   };
 }
