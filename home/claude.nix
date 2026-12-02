@@ -60,10 +60,36 @@ let
       mem=$HOME/.claude/projects/$slug/memory/
       out=$HOME/.claude/prompts/rendered/$slug.md
       mkdir -p "$mem" "''${out%/*}"
-      if ! prompt=$(gpg --batch --quiet --pinentry-mode loopback \
-        --passphrase-file "$passphrase" --decrypt ${template} 2>/dev/null); then
-        echo "claude: can't decrypt the custom prompt (is $passphrase there?); starting without it" >&2
-        exec "$real" "$@"
+      # passphrase in $1; prints the prompt
+      decrypt() {
+        gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+          --decrypt ${template} <<<"$1" 2>/dev/null
+      }
+      pass=""
+      if [[ -r $passphrase ]]; then pass=$(<"$passphrase"); fi
+      if ! prompt=$(decrypt "$pass"); then
+        # no saved passphrase, or a wrong one: ask, and save it once it works
+        if [[ ! -t 0 || ! -t 2 ]]; then
+          echo "claude: no working passphrase in $passphrase and no terminal to ask on; starting without the custom prompt" >&2
+          exec "$real" "$@"
+        fi
+        ok=0
+        for _ in 1 2 3; do
+          read -rsp "Passphrase for your Claude prompt: " pass </dev/tty
+          echo >&2
+          if prompt=$(decrypt "$pass"); then
+            ok=1
+            break
+          fi
+          echo "That passphrase doesn't decrypt it." >&2
+        done
+        if (( ! ok )); then
+          echo "claude: giving up" >&2
+          exit 1
+        fi
+        mkdir -p "''${passphrase%/*}"
+        (umask 077 && printf '%s' "$pass" >"$passphrase")
+        echo "Saved to $passphrase." >&2
       fi
       printf '%s\n' "''${prompt//"{{MEMORY_DIR}}"/$mem}" >"$out"
       exec "$real" --system-prompt-file "$out" "$@"
