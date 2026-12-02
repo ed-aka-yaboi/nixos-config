@@ -23,16 +23,11 @@
   # Hibernation skips zram and still writes to the encrypted disk swap.
   zramSwap.enable = true;
 
-  # ssh in over Tailscale only (`ssh tc.thinkpad`): a laptop joins untrusted
-  # networks, so port 22 stays closed everywhere but the tailnet, and only
-  # keys are accepted.
+  # ssh in over Tailscale only (`ssh ts.thinkpad`): a laptop joins untrusted
+  # networks, so port 22 stays closed everywhere but the tailnet.
   services.openssh = {
     enable = true;
     openFirewall = false;
-    settings = {
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-    };
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
 }

@@ -101,6 +101,13 @@
       openFirewall = true;
     };
 
+    # On hosts that run sshd (hosts/*), only keys get in: no passwords, and
+    # root only with a key (prohibit-password is the default).
+    openssh.settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+
     pulseaudio.enable = false;
     pipewire = {
       enable = true;
