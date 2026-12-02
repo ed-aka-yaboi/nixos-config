@@ -126,7 +126,9 @@
           echo "''${_greetings[$RANDOM % ''${#_greetings[@]}]}"
           unset _greetings
 
-          source ${pkgs.grc}/etc/grc.sh
+          # grc colourises df, diff, ip, make... via aliases, which its script
+          # only defines when GRC_ALIASES=true.
+          GRC_ALIASES=true source ${pkgs.grc}/etc/profile.d/grc.sh
         ''
         (lib.mkOrder 5000 ''
           [[ ! ''${BLE_VERSION-} ]] || ble-attach
