@@ -7,7 +7,9 @@
 #   repo, in ~/.config/claude-prompt/passphrase. Edit it with
 #   `claude-prompt-edit` in the repo.
 # - `cc-peer-tunnel HOST` lets sessions here and on another host of this
-#   flake message each other, over Tailscale ssh.
+#   flake message each other, over Tailscale ssh. A timer reruns it every
+#   minute, so links come back after sleep, travel or a dropped connection,
+#   and new sessions get linked.
 # - settings.json gets an allow rule and an auto-mode rule for that, merged
 #   in (Claude Code writes the file itself, so it isn't managed).
 {
@@ -15,9 +17,17 @@
   lib,
   pkgs,
   hosts,
+  osConfig,
   ...
 }:
 let
+  # Each pair of hosts is linked by one side only, or two timers could make
+  # the same link at once: the host earlier in flake.nix's list (the laptop)
+  # links to the ones after it. It is the one that sleeps and moves, so it
+  # notices first when the link can come back.
+  linkTo = lib.drop (
+    1 + lib.lists.findFirstIndex (h: h == osConfig.networking.hostName) (lib.length hosts) hosts
+  ) hosts;
   template = ./claude/main.md.gpg;
 
   claude = pkgs.writeShellApplication {
@@ -420,23 +430,46 @@ in
     claude-prompt-edit
   ];
 
-  systemd.user = {
-    services.cc-peer-sweep = {
-      Unit.Description = "Remove Claude Code peer links whose session or tunnel is gone";
-      Service = {
-        Type = "oneshot";
-        ExecStart = "${lib.getExe cc-peer-tunnel} _sweep";
+  systemd.user = lib.mkMerge (
+    map (peer: {
+      services."cc-peer-link-${peer}" = {
+        Unit.Description = "Link Claude Code sessions with ${peer}";
+        Service = {
+          Type = "oneshot";
+          # "-": a peer that is asleep or offline isn't a failed unit
+          ExecStart = "-${lib.getExe cc-peer-tunnel} ${peer}";
+        };
       };
-    };
-    timers.cc-peer-sweep = {
-      Unit.Description = "Sweep stale Claude Code peer links";
-      Timer = {
-        OnStartupSec = "1min";
-        OnUnitActiveSec = "5min";
+      timers."cc-peer-link-${peer}" = {
+        Unit.Description = "Relink Claude Code sessions with ${peer} every minute";
+        Timer = {
+          OnStartupSec = "30s";
+          OnUnitActiveSec = "1min";
+          AccuracySec = "10s";
+        };
+        Install.WantedBy = [ "timers.target" ];
       };
-      Install.WantedBy = [ "timers.target" ];
-    };
-  };
+    }) linkTo
+    ++ [
+      {
+        services.cc-peer-sweep = {
+          Unit.Description = "Remove Claude Code peer links whose session or tunnel is gone";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe cc-peer-tunnel} _sweep";
+          };
+        };
+        timers.cc-peer-sweep = {
+          Unit.Description = "Sweep stale Claude Code peer links";
+          Timer = {
+            OnStartupSec = "1min";
+            OnUnitActiveSec = "5min";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+      }
+    ]
+  );
 
   # The hand-made launcher this replaces: a symlink in ~/.npm-global/bin,
   # which comes first on PATH, would shadow the wrapper. Old files are kept

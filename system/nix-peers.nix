@@ -47,16 +47,31 @@ let
 
   busyPercent = 10; # of all CPUs, in use outside Nix
 
-  # Succeeds when HOST is a node of this tailnet and answers, directly or
-  # through a relay; prints how it answered.
-  tsPing = ''tailscale ping --c 1 --until-direct=false --timeout 2s "$host"'';
+  # ts-ping HOST: succeeds when HOST is a node of this tailnet and answers,
+  # directly or through a relay; prints how it answered. Up to 3 tries: a
+  # single ping can be lost while Tailscale switches path (LAN to internet,
+  # say), which made a working peer look gone.
+  ts-ping = pkgs.writeShellApplication {
+    name = "ts-ping";
+    runtimeInputs = [ pkgs.tailscale ];
+    text = ''
+      for try in 1 2 3; do
+        if tailscale ping --c 1 --until-direct=false --timeout 2s "$1"; then exit 0; fi
+        if (( try == 3 )); then exit 1; fi
+      done
+    '';
+  };
+  tsPing = ''ts-ping "$host"'';
 
   # ts-nc HOST PORT: a byte stream to HOST:PORT over Tailscale, for ssh's
   # ProxyCommand. HOST may carry the "ts." prefix. Fails at once when HOST
   # does not answer, instead of hanging on a peer that is asleep.
   ts-nc = pkgs.writeShellApplication {
     name = "ts-nc";
-    runtimeInputs = [ pkgs.tailscale ];
+    runtimeInputs = [
+      pkgs.tailscale
+      ts-ping
+    ];
     text = ''
       host=''${1#ts.}
       port=$2
@@ -72,7 +87,10 @@ let
   # relays it to HOST:PORT over Tailscale, or answers 421 if HOST is off.
   nix-peer-cache-forward = pkgs.writeShellApplication {
     name = "nix-peer-cache-forward";
-    runtimeInputs = [ pkgs.tailscale ];
+    runtimeInputs = [
+      pkgs.tailscale
+      ts-ping
+    ];
     text = ''
       host=$1
       port=$2
@@ -142,6 +160,7 @@ let
       pkgs.coreutils
       pkgs.tailscale
       ts-nc
+      ts-ping
     ];
     text = ''
       dir=/run/nix-peer-builders
