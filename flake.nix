@@ -53,11 +53,16 @@
     inputs@{ nixpkgs, ... }:
     let
       # Each host is hosts/<name> (its hardware and my.* facts) on top of the
-      # shared system/. Modules get the flake inputs as `inputs`.
+      # shared system/. Modules get the flake inputs as `inputs`, and the
+      # host names as `hosts` (home/tailscale-ssh.nix makes update-<host>).
+      hosts = [
+        "thinkpad"
+        "pc"
+      ];
       mkHost =
         name:
         nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs; };
+          specialArgs = { inherit inputs hosts; };
           modules = [
             ./hosts/${name}
             ./system
@@ -85,7 +90,7 @@
         _module.args = { inherit inputs; };
       };
 
-      nixosConfigurations = nixpkgs.lib.genAttrs [ "thinkpad" "pc" ] mkHost // {
+      nixosConfigurations = nixpkgs.lib.genAttrs hosts mkHost // {
         # installer: `nix build .#nixosConfigurations.iso.config.system.build.isoImage`
         iso = nixpkgs.lib.nixosSystem {
           modules = [

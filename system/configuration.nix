@@ -93,6 +93,14 @@
     fstrim.enable = true;
     emacs.enable = true;
 
+    # Mesh VPN between the machines, for ssh into the pc from anywhere. Log
+    # each host in once with `sudo tailscale up`. openFirewall opens the UDP
+    # port for direct (non-relayed) connections.
+    tailscale = {
+      enable = true;
+      openFirewall = true;
+    };
+
     pulseaudio.enable = false;
     pipewire = {
       enable = true;

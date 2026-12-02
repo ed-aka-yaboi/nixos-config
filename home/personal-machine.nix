@@ -4,6 +4,7 @@
   imports = [
     ./discord.nix
     ./pentesting.nix
+    ./tailscale-ssh.nix
     ./wm/hyprland
   ];
 
