@@ -132,12 +132,20 @@ button.seg:hover,
   }
 }
 
-// other hosts' caches and builders: muted when turned off
+// other hosts' caches and builders: muted when off, green while in use
 .peers.off {
   color: $muted;
 
   .icon {
     color: $muted;
+  }
+}
+
+.peers.inuse {
+  color: $green;
+
+  .icon {
+    color: $green;
   }
 }
 

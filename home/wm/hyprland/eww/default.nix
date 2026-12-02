@@ -74,6 +74,9 @@ let
     peers = script "peers" [
       pkgs.jq
       pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.procps
+      pkgs.systemd
     ];
     network = script "network" [
       pkgs.networkmanager
