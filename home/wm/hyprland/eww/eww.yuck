@@ -509,7 +509,8 @@ __EWW_END_OF_INPUT__"
 __EWW_END_OF_INPUT__")))
     (box :class "field form-row" :space-evenly false :spacing 8
       (label :class "field-key" :text "pass")
-      (input :class "field-input" :hexpand true :password true
+      ; shown as typed (no :password), so a typo is visible before connecting
+      (input :class "field-input" :hexpand true
              :value {wifi_form.id == "" ? "" : ""} ; cleared whenever the form changes
              :onchange "@wifi-menu@ remember password <<'__EWW_END_OF_INPUT__'
 {}
