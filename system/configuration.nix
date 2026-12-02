@@ -112,6 +112,8 @@
     openssh.settings = {
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
+      # ssh -R to a unix socket replaces a stale one (cc-peer-tunnel)
+      StreamLocalBindUnlink = true;
     };
 
     pulseaudio.enable = false;

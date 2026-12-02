@@ -5,6 +5,7 @@
     ./discord.nix
     ./pentesting.nix
     ./tailscale-ssh.nix
+    ./claude.nix
     ./wm/hyprland
   ];
 

@@ -4,11 +4,11 @@
 # Binary cache: every host serves its store with harmonia on the tailnet.
 # Each host reaches the others' through a local port (127.0.0.1:<port>) that
 # forwards over `tailscale nc`, so no Tailscale address or domain is written
-# here. Paths are not signed; `trusted` accepts them because the forwarder
-# only connects to a node of this tailnet (tailscale ping refuses others)
-# under that host's name. When the peer is off, the forwarder answers HTTP
-# 421, which Lix neither retries nor caches as "missing": with `fallback` it
-# just skips that cache for a minute.
+# here. Each host signs what it serves with its own key, made at first boot
+# (nix-peer-cache-key); the others trust the public keys in cache-keys.nix,
+# and use a peer's cache only once its key is there. When the peer is off,
+# the forwarder answers HTTP 421, which Lix neither retries nor caches as
+# "missing": with `fallback` it just skips that cache for a minute.
 #
 # Remote builds: a host listed in flake.nix's `remoteBuilders` checks its
 # builders every 15s (nix-peer-builders). A builder is used only while it
@@ -19,8 +19,8 @@
 # derivation. An unavailable builder stays in the file, marked with a feature
 # no derivation asks for: an empty file would make Lix stop asking the build
 # hook for the rest of that `nix` run. Builds already running on a builder
-# finish there, at idle CPU priority so they yield to whoever is using it,
-# and the builder doesn't suspend until they are done.
+# finish there, at idle CPU priority so they yield to whoever is using it.
+# Builders are desktops, which don't suspend on their own (see lock.nix).
 {
   config,
   lib,
@@ -35,6 +35,10 @@ let
   builders = remoteBuilders.${hostName} or [ ];
   isBuilder = lib.any (lib.elem hostName) (lib.attrValues remoteBuilders);
   hostKeys = import ./host-keys.nix;
+  cacheKeys = import ./cache-keys.nix;
+  # peers whose cache we can check, so use
+  cachePeers = lib.filter (peer: cacheKeys ? ${peer}) peers;
+  cacheKeyDir = "/var/lib/nix-peer-cache";
 
   cachePort = 5000; # harmonia
   loadPort = 5001; # nix-peer-load
@@ -212,28 +216,6 @@ let
       "-"
     ];
 
-  # On a builder: blocks sleep while any build runs (local or sent here).
-  # Held by root, because logind ignores the inhibitors of the user who asks
-  # to suspend (hypridle runs as the main user). hypridle's suspend is
-  # refused while this holds, and isn't retried: the machine then stays on
-  # until its next idle timeout.
-  nix-build-keep-awake = pkgs.writeShellApplication {
-    name = "nix-build-keep-awake";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.procps
-      config.systemd.package
-    ];
-    text = ''
-      while true; do
-        if pgrep -G nixbld >/dev/null; then
-          systemd-inhibit --what=sleep --who="Nix" --why="Nix is building" --mode=block \
-            bash -c 'while pgrep -G nixbld >/dev/null; do sleep 20; done'
-        fi
-        sleep 20
-      done
-    '';
-  };
 in
 {
   # `ssh ts.<host>`, for every user including root (remote builds)
@@ -256,6 +238,7 @@ in
   services.harmonia.cache = {
     enable = true;
     settings.bind = "[::]:${toString cachePort}";
+    signKeyPaths = [ "${cacheKeyDir}/secret" ];
   };
 
   # tailscaled's own firewall rules already let tailnet traffic in, so these
@@ -288,6 +271,30 @@ in
         };
       }
     ]
+    ++ [
+      {
+        # this host's cache signing key, made once; the secret stays here
+        services.nix-peer-cache-key = {
+          description = "Make this host's Nix cache signing key";
+          requiredBy = [ "harmonia.service" ];
+          before = [ "harmonia.service" ];
+          unitConfig.ConditionPathExists = "!${cacheKeyDir}/secret";
+          path = [ config.nix.package ];
+          script = ''
+            umask 077
+            nix-store --generate-binary-cache-key ${hostName}-peer-1 \
+              ${cacheKeyDir}/secret.tmp ${cacheKeyDir}/public
+            chmod 644 ${cacheKeyDir}/public
+            mv ${cacheKeyDir}/secret.tmp ${cacheKeyDir}/secret
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            StateDirectory = "nix-peer-cache";
+            StateDirectoryMode = "0755";
+          };
+        };
+      }
+    ]
     ++ map (peer: {
       sockets."nix-peer-cache-${peer}" = {
         wantedBy = [ "sockets.target" ];
@@ -307,7 +314,7 @@ in
           ProtectHome = true;
         };
       };
-    }) peers
+    }) cachePeers
     ++ lib.optional (builders != [ ]) {
       services.nix-peer-builders = {
         description = "Pick the remote builders that are idle";
@@ -327,16 +334,6 @@ in
         };
       };
     }
-    ++ lib.optional isBuilder {
-      services.nix-build-keep-awake = {
-        description = "Keep the machine awake while Nix builds";
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          ExecStart = lib.getExe nix-build-keep-awake;
-          Restart = "always";
-        };
-      };
-    }
   );
 
   nix = {
@@ -345,8 +342,9 @@ in
     distributedBuilds = builders != [ ];
     settings = {
       extra-substituters = map (
-        peer: "http://127.0.0.1:${toString (forwardPort peer)}?trusted=1&priority=60"
-      ) peers;
+        peer: "http://127.0.0.1:${toString (forwardPort peer)}?priority=60"
+      ) cachePeers;
+      extra-trusted-public-keys = map (peer: cacheKeys.${peer}) cachePeers;
       # a peer that is off is skipped, not a failed build. Also applies to
       # the public caches: a failed download there means building instead.
       fallback = true;

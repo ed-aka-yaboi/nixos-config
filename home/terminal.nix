@@ -162,8 +162,8 @@
   # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
   # there), so merge the attribution keys in rather than managing the file.
   # Empty strings drop the Co-Authored-By trailer from commits and the
-  # "Generated with Claude Code" line from PR bodies. Other attribution keys
-  # are left as they are.
+  # "Generated with Claude Code" line from PR bodies; sessionUrl = false
+  # leaves out the session link. Other attribution keys are left as they are.
   home.activation.claudeAttribution = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     settings="$HOME/.claude/settings.json"
     attribution=${
@@ -171,6 +171,7 @@
         builtins.toJSON {
           commit = "";
           pr = "";
+          sessionUrl = false;
         }
       )
     }

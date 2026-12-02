@@ -59,11 +59,13 @@ in
           on-timeout = dpms "off";
           on-resume = dpms "on";
         }
-        {
-          timeout = 3600; # 1 h: suspend
-          on-timeout = "systemctl suspend";
-        }
-      ];
+      ]
+      # 1 h: suspend, on laptops only. A desktop that is on stays on, as a
+      # server: Tailscale ssh, its Nix cache, remote builds.
+      ++ lib.optional config.my.hasBattery {
+        timeout = 3600;
+        on-timeout = "systemctl suspend";
+      };
     };
   };
 }
