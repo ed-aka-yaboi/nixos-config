@@ -49,7 +49,7 @@ let
   # 127.0.0.1 port that forwards to a peer's cache, fixed per host
   forwardPort = peer: 5100 + lib.lists.findFirstIndex (h: h == peer) null hosts;
 
-  busyPercent = 10; # of all CPUs, in use outside Nix
+  busyPercent = 30; # of all CPUs, in use outside Nix
 
   # ts-ping HOST: succeeds when HOST is a node of this tailnet and answers,
   # directly or through a relay; prints how it answered. Up to 3 tries: a
