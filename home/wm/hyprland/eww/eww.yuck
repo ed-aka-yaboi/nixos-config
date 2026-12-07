@@ -220,6 +220,37 @@
         (label :class "pm-icon" :text icon)
         (label :class "pm-label" :text label)))))
 
+;; Monitor menu (`monmenu`, Super+M): the power menu's overlay, with one tile
+;; per other monitor; picking one moves the focused workspace there. While it's
+;; open, Hyprland's "monmenu" submap drives it from the keyboard (hyprland.fnl):
+;; the [number] picks a tile, arrows/Tab move the selection, Enter picks the
+;; selected tile, Escape closes. `monmenu` fills mm_targets when it opens.
+(defvar mm_selected 0)
+(defvar mm_targets "[]")
+(defvar mm_workspace "")
+
+(defwindow monmenu [monitor]
+  :monitor monitor
+  :geometry (geometry :width "100%" :height "100%" :anchor "bottom center")
+  :stacking "overlay"
+  :exclusive false
+  :focusable "exclusive"
+  :namespace "eww-powermenu"
+  (eventbox :onclick "@monmenu@ close"
+    (box :class "pm-backdrop"
+      (box :class "pm-card" :orientation "v" :space-evenly false :halign "center" :valign "center"
+        (box :class "menu-header" :space-evenly false
+          (label :class "menu-title" :hexpand true :xalign 0 :text "move workspace ${mm_workspace} to")
+          (label :class "pm-uptime" :text "enter · esc"))
+        (box :class "pm-actions" :spacing 6
+          (for t in mm_targets
+            (eventbox :onhover "@eww@ update mm_selected=${t.key - 1}"
+              (button :class "pm-tile ${mm_selected == t.key - 1 ? 'selected' : ''}"
+                      :onclick "@monmenu@ pick ${t.key - 1}"
+                (box :orientation "v" :space-evenly false :spacing 2
+                  (label :class "pm-icon" :text {t.icon})
+                  (label :class "pm-label" :limit-width 16 :text "[${t.key}] ${t.label}"))))))))))
+
 ;;; Bar ------------------------------------------------------------------------
 
 (defwidget bar [monitor]

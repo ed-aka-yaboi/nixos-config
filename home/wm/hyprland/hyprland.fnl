@@ -132,6 +132,24 @@
     (hl.bind "ESCAPE" (powermenu "close"))
     (hl.bind (mod "ESCAPE") (powermenu "close"))))
 
+;; Monitor menu (eww, same style): Super+M picks a monitor to move the focused
+;; workspace to. Same submap arrangement as the power menu.
+(hl.bind (mod "M") (hl.dsp.exec_cmd "monmenu"))
+(fn monmenu [args] (hl.dsp.exec_cmd (.. "monmenu " args)))
+(hl.define_submap "monmenu"
+  (fn []
+    ;; one key per tile: the [number] in its label
+    (for [i 1 9]
+      (hl.bind (tostring i) (monmenu (.. "pick " (- i 1)))))
+    (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]
+      (hl.bind key (monmenu "move -1") {:repeating true}))
+    (each [_ key (ipairs ["RIGHT" "TAB"])]
+      (hl.bind key (monmenu "move 1") {:repeating true}))
+    (each [_ key (ipairs ["RETURN" "SPACE"])]
+      (hl.bind key (monmenu "activate")))
+    (hl.bind "ESCAPE" (monmenu "close"))
+    (hl.bind (mod "M") (monmenu "close"))))
+
 ;; Move focus / move window with mainMod (+ SHIFT) + arrow keys
 (each [_ dir (ipairs ["left" "right" "up" "down"])]
   (hl.bind (mod dir)       (hl.dsp.focus {:direction dir}))

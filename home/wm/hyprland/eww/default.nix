@@ -177,6 +177,13 @@ let
       pkgs.systemd
       pkgs.uwsm
     ];
+    monmenu = script "monmenu" [
+      eww
+      hyprland
+      pkgs.jq
+      pkgs.gnugrep
+      pkgs.libnotify
+    ];
   };
 
   yuck = pkgs.replaceVars ./eww.yuck (
@@ -198,6 +205,7 @@ let
       audio-menu = getExe scripts.audio-menu;
       claude-ask = getExe scripts.claude-ask;
       powermenu = getExe scripts.powermenu;
+      monmenu = getExe scripts.monmenu;
     }
     // lib.mapAttrs' (name: px: lib.nameValuePair "${name}-width" (toString px)) dropdownWidth
   );
@@ -273,6 +281,7 @@ in
       scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
       scripts.claude-ask-hook
       scripts.powermenu # Super+Escape (hyprland.fnl)
+      scripts.monmenu # Super+M (hyprland.fnl)
     ];
 
     activation = {
