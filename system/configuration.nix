@@ -97,7 +97,11 @@
     printing.enable = true;
     udisks2.enable = true;
     fstrim.enable = true;
-    emacs.enable = true;
+    # Emacs and its daemon unit stay installed, but the daemon isn't started
+    # at login for now: Doom's config fails at startup, so the unit only ran
+    # into its restart limit on every boot. `systemctl --user start emacs`
+    # still starts it by hand; `emacs.enable = true` brings it back at login.
+    emacs.install = true;
 
     # Mesh VPN between the machines, for ssh into the pc from anywhere. Log
     # each host in once with `sudo tailscale up`. openFirewall opens the UDP
@@ -141,6 +145,12 @@
   # upowerd is only D-Bus activated, and nothing here asks it anything (the bar
   # reads sysfs), so start it at boot or it would never act on the battery.
   systemd.services.upower = lib.mkIf config.my.hasBattery { wantedBy = [ "multi-user.target" ]; };
+
+  # When the kernel's OOM killer takes a process, systemd by default stops the
+  # rest of that process's unit as well. Each terminal window is one unit, so
+  # a test binary that ran out of memory took the shell and every job in it
+  # along. With "continue" only the process the kernel picked dies.
+  systemd.user.settings.Manager.DefaultOOMPolicy = "continue";
 
   virtualisation.docker = {
     enable = true;
