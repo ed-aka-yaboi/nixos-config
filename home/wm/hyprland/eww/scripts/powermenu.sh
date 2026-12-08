@@ -6,13 +6,14 @@
 #
 #   powermenu            toggle the menu on the focused monitor
 #   powermenu close      close it
-#   powermenu ACTION     close it, then lock|suspend|hibernate|logout|reboot|poweroff
+#   powermenu ACTION     close it, then lock|screenoff|suspend|hibernate|logout|
+#                        reboot|poweroff
 #   powermenu move N     move the selection N tiles (wraps around)
 #   powermenu activate   run the selected tile's action
 #   powermenu uptime     "up 3h 12m", for the menu header
 
 # the tiles, in the order eww.yuck shows them (pm_selected indexes this)
-actions=(lock suspend hibernate logout reboot poweroff)
+actions=(lock screenoff suspend hibernate logout reboot poweroff)
 
 # With the Lua config, `hyprctl dispatch submap` no longer works; eval does.
 submap() {
@@ -48,11 +49,25 @@ move() { # N
   eww update pm_selected=$(((($(selected) + $1) % n + n) % n))
 }
 
+# Only the screens go dark: nothing is suspended or locked, so everything keeps
+# running. Hyprland turns them back on at the next key press or pointer
+# movement (misc.*_enables_dpms in hyprland.fnl). Letting go of a key counts as
+# a press there, so give the key that picked this tile a second to come back
+# up. In the background, because eww kills a click command after 200ms.
+screen_off() {
+  (
+    sleep 1
+    # the call hypridle makes (lock.nix); anything but this table form toggles
+    hyprctl dispatch 'hl.dsp.dpms({action = "off"})' >/dev/null
+  ) &
+}
+
 run() { # ACTION
   # close first, so the menu isn't what the lock screen or resume shows
   close
   case $1 in
     lock) loginctl lock-session ;;
+    screenoff) screen_off ;;
     suspend) systemctl suspend ;;
     hibernate) systemctl hibernate ;;
     logout) uwsm stop ;;
@@ -91,7 +106,7 @@ case ${1:-toggle} in
     move "$2"
     ;;
   activate) run "${actions[$(selected)]}" ;;
-  lock | suspend | hibernate | logout | reboot | poweroff) run "$1" ;;
+  lock | screenoff | suspend | hibernate | logout | reboot | poweroff) run "$1" ;;
   uptime) uptime_text ;;
   *) usage ;;
 esac

@@ -206,11 +206,12 @@
           (label :class "pm-uptime" :text pm_uptime))
         (box :class "pm-actions" :spacing 6
           (pm-tile :index 0 :action "lock" :icon "󰌾" :label "[l]ock")
-          (pm-tile :index 1 :action "suspend" :icon "󰤄" :label "s[u]spend")
-          (pm-tile :index 2 :action "hibernate" :icon "󰋊" :label "[h]ibernate")
-          (pm-tile :index 3 :action "logout" :icon "󰍃" :label "log [o]ut")
-          (pm-tile :index 4 :action "reboot" :icon "󰜉" :label "[r]eboot" :tone "danger")
-          (pm-tile :index 5 :action "poweroff" :icon "󰐥" :label "[s]hutdown" :tone "danger"))))))
+          (pm-tile :index 1 :action "screenoff" :icon "󰶐" :label "s[c]reen off")
+          (pm-tile :index 2 :action "suspend" :icon "󰤄" :label "s[u]spend")
+          (pm-tile :index 3 :action "hibernate" :icon "󰋊" :label "[h]ibernate")
+          (pm-tile :index 4 :action "logout" :icon "󰍃" :label "log [o]ut")
+          (pm-tile :index 5 :action "reboot" :icon "󰜉" :label "[r]eboot" :tone "danger")
+          (pm-tile :index 6 :action "poweroff" :icon "󰐥" :label "[s]hutdown" :tone "danger"))))))
 
 (defwidget pm-tile [index action icon label ?tone]
   (eventbox :onhover "@eww@ update pm_selected=${index}"

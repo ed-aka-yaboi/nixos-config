@@ -72,6 +72,11 @@
 
   :misc {:disable_splash_rendering true
          :disable_hyprland_logo true
+         ;; A dark screen comes back on at the next key press or pointer
+         ;; movement. The power menu's "screen off" needs this: hypridle's
+         ;; on-resume (lock.nix) only wakes a screen hypridle turned off.
+         :key_press_enables_dpms true
+         :mouse_move_enables_dpms true
          ;; Hidden windows with render_unfocused (only the claude-browser rule)
          ;; get frame callbacks at this rate. Chromium acks each CDP input
          ;; event on a frame, so 15 (the default) made agent input ~1 s/event.
@@ -120,7 +125,8 @@
   (fn []
     ;; one key per tile: the [bracketed] letter in its label
     (each [key action (pairs {:S "poweroff" :R "reboot" :H "hibernate"
-                              :L "lock" :U "suspend" :O "logout"})]
+                              :L "lock" :U "suspend" :O "logout"
+                              :C "screenoff"})]
       (hl.bind key (powermenu action)))
     ;; or move the selection and run it
     (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]

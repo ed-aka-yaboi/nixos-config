@@ -174,6 +174,7 @@ let
       hyprland
       pkgs.jq
       pkgs.gnugrep
+      pkgs.coreutils
       pkgs.systemd
       pkgs.uwsm
     ];
