@@ -29,9 +29,20 @@
       # keep build inputs of live paths, so GC doesn't throw away dev shells' sources
       keep-outputs = true;
       keep-derivations = true;
+      # collect garbage during builds once free space drops under 20 GiB, freeing
+      # up to 60 GiB, so a burst of builds can't fill the disk (it hit 0 B on
+      # 2026-12-09); rooted paths (pins, dev shells) are never collected
+      min-free = 20 * 1024 * 1024 * 1024;
+      max-free = 60 * 1024 * 1024 * 1024;
     };
     # dedupe identical files in the store via hardlinks
     optimise.automatic = true;
+    # daily collection of unrooted paths and old generations
+    gc = {
+      automatic = true;
+      dates = "daily";
+      options = "--delete-older-than 7d";
+    };
   };
 
   nixpkgs.config.allowUnfree = true;

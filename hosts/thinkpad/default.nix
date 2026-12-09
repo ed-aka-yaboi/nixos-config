@@ -26,4 +26,9 @@
     openFirewall = false;
   };
   networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+
+  # Smart-card daemon: the YubiKey's PIV (CCID) interface needs it. The MEP
+  # RAG master key is a software secret wrapped to PIV keys, so it can be
+  # backed up to more YubiKeys later.
+  services.pcscd.enable = true;
 }
