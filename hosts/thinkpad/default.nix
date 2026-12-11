@@ -31,4 +31,20 @@
   # RAG master key is a software secret wrapped to PIV keys, so it can be
   # backed up to more YubiKeys later.
   services.pcscd.enable = true;
+
+  # The YubiKey's FIDO2 interface unlocks both LUKS volumes at boot: plug it
+  # in and touch it, no typing, so a Bluetooth keyboard works from greetd on.
+  # Without it, Plymouth falls back to the passphrase after token-timeout.
+  # Enrolled per volume in the LUKS header (systemd-cryptenroll
+  # --fido2-device=auto --fido2-with-client-pin=no), nothing secret here.
+  boot.initrd.luks.devices = {
+    crypted.crypttabExtraOpts = [
+      "fido2-device=auto"
+      "token-timeout=5"
+    ];
+    cryptswap.crypttabExtraOpts = [
+      "fido2-device=auto"
+      "token-timeout=5"
+    ];
+  };
 }
