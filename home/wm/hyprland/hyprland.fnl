@@ -7,6 +7,9 @@
 ;;
 ;; API: https://wiki.hypr.land/configuring/ and the stubs shipped with
 ;; Hyprland at share/hypr/stubs/hl.meta.lua.
+;;
+;; The window-management keys are in ../keys.fnl (shipped as wm_keys.lua),
+;; which the work-session tmux config is generated from as well.
 
 (local main-mod "SUPER")
 (local terminal "ghostty")
@@ -104,16 +107,28 @@
 ;;; Keybindings ---------------------------------------------------------------
 ;; See https://wiki.hypr.land/configuring/core/binds/
 
-(hl.bind (mod "RETURN") (hl.dsp.exec_cmd (app terminal)))
-(hl.bind (mod "C")      (hl.dsp.window.close))
+;; Window management: the keys come from ../keys.fnl, and this is what each
+;; of its actions does here. They are bound under mainMod (+ SHIFT).
+(local wm-actions
+  {:terminal      #(hl.dsp.exec_cmd (app terminal))
+   :close         #(hl.dsp.window.close)
+   :leave         #(hl.dsp.exec_cmd "uwsm stop")
+   :float         #(hl.dsp.window.float {:action "toggle"})
+   :maximize      #(hl.dsp.window.fullscreen {:mode "maximized"})
+   :menu          #(hl.dsp.exec_cmd (app menu))
+   :toggle-split  #(hl.dsp.layout "togglesplit") ; dwindle
+   ;; special workspace (scratchpad)
+   :scratchpad    #(hl.dsp.workspace.toggle_special "magic")
+   :to-scratchpad #(hl.dsp.window.move {:workspace "special:magic"})
+   :focus         #(hl.dsp.focus {:direction $1})
+   :move          #(hl.dsp.window.move {:direction $1})
+   :workspace     #(hl.dsp.focus {:workspace $1})
+   :to-workspace  #(hl.dsp.window.move {:workspace $1})})
 
-(hl.bind (mod "Q")       (hl.dsp.exec_cmd "uwsm stop"))
-(hl.bind (mod-shift "F") (hl.dsp.window.float {:action "toggle"}))
-(hl.bind (mod "F")       (hl.dsp.window.fullscreen {:mode "maximized"}))
+(each [_ {: key : shift : action : arg} (ipairs (require :wm_keys))]
+  (hl.bind ((if shift mod-shift mod) key) ((. wm-actions action) arg)))
 
-(hl.bind (mod "D") (hl.dsp.exec_cmd (app menu)))
 (hl.bind "XF86Search" (hl.dsp.exec_cmd (app menu))) ; the keyboard's search key
-(hl.bind (mod "T") (hl.dsp.layout "togglesplit")) ; dwindle
 
 ;; Power menu (an eww overlay, see home/wm/hyprland/eww): Super+Escape toggles
 ;; it. The script enters this submap when it opens the menu and leaves it
@@ -155,22 +170,6 @@
       (hl.bind key (monmenu "activate")))
     (hl.bind "ESCAPE" (monmenu "close"))
     (hl.bind (mod "M") (monmenu "close"))))
-
-;; Move focus / move window with mainMod (+ SHIFT) + arrow keys
-(each [_ dir (ipairs ["left" "right" "up" "down"])]
-  (hl.bind (mod dir)       (hl.dsp.focus {:direction dir}))
-  (hl.bind (mod-shift dir) (hl.dsp.window.move {:direction dir})))
-
-;; Switch workspaces with mainMod + [0-9]
-;; Move active window to a workspace with mainMod + SHIFT + [0-9]
-(for [i 1 10]
-  (let [key (tostring (% i 10))] ; 10 maps to key 0
-    (hl.bind (mod key)       (hl.dsp.focus {:workspace i}))
-    (hl.bind (mod-shift key) (hl.dsp.window.move {:workspace i}))))
-
-;; Special workspace (scratchpad)
-(hl.bind (mod "S")       (hl.dsp.workspace.toggle_special "magic"))
-(hl.bind (mod-shift "S") (hl.dsp.window.move {:workspace "special:magic"}))
 
 ;; Move/resize windows with mainMod + LMB / mainMod + CTRL + LMB and dragging
 (hl.bind (mod "mouse:272")      (hl.dsp.window.drag)   {:mouse true})

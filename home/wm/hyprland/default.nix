@@ -1,12 +1,25 @@
 { pkgs, ... }:
 let
+  # The window-management keys (../keys.fnl), which hyprland.fnl binds.
+  wmKeys = import ../keys.nix { inherit pkgs; };
+
   # Hyprland >= 0.57 only reads Lua configs. Ours is written in Fennel and
   # compiled to Lua here, at build time, so a syntax error fails the rebuild
   # rather than the compositor. --correlate keeps Lua line numbers equal to
   # the .fnl line numbers, so Hyprland's error messages point at the source.
-  hyprlandConfig = pkgs.runCommand "hyprland-config.lua" {
-    nativeBuildInputs = [ pkgs.luaPackages.fennel ];
-  } "fennel --compile --correlate ${./hyprland.fnl} > $out";
+  # The result is then loaded once against a stand-in for Hyprland's API
+  # (check.fnl), which fails the rebuild for the errors a compiler can't see.
+  hyprlandConfig =
+    pkgs.runCommand "hyprland-config.lua"
+      {
+        nativeBuildInputs = [ pkgs.luaPackages.fennel ];
+      }
+      ''
+        fennel --compile --correlate ${./hyprland.fnl} > config.lua
+        cp ${wmKeys} wm_keys.lua
+        fennel ${./check.fnl} config
+        cp config.lua $out
+      '';
 in
 {
 
@@ -41,8 +54,15 @@ in
     enable = true;
     configType = "lua";
     # home-manager generates ~/.config/hypr/hyprland.lua, which just
-    # require()s this module (shipped as ~/.config/hypr/config.lua).
-    extraLuaFiles.config = hyprlandConfig;
+    # require()s this module (shipped as ~/.config/hypr/config.lua). It
+    # require()s wm_keys itself.
+    extraLuaFiles = {
+      config = hyprlandConfig;
+      wm_keys = {
+        content = wmKeys;
+        autoLoad = false;
+      };
+    };
     systemd.enable = false;
   };
 
