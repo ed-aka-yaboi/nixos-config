@@ -7,6 +7,7 @@
     ./tailscale-ssh.nix
     ./claude.nix
     ./wm/hyprland
+    ./work-sessions
   ];
 
   # rofi isn't installed; stylix would still set its (renamed) font option

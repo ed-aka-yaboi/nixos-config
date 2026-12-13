@@ -1,0 +1,179 @@
+# work-host: a machine's side of work sessions. `work` (work.sh) runs it,
+# over ssh for another machine; not meant to be typed.
+#
+#   list                     first "stamp<TAB>BUILD<TAB>COMMIT": this build
+#                            of the session tools (its store path) and the
+#                            commit ~/nixos-config is at, for work's skew
+#                            warning. Then the projects: "live<TAB>NAME<TAB>
+#                            WORKSPACES<TAB>ATTACHED" for each with a running
+#                            session, "idle<TAB>NAME" for the other
+#                            directories of ~/work, newest first.
+#   attach [--client HOST] [--reattach] PROJECT
+#                            attach this terminal to PROJECT's session,
+#                            starting it (and ~/work/PROJECT) if need be.
+#                            With --reattach a session that is gone is not
+#                            started again: exit 3. HOST is the machine the
+#                            terminal is on, for ctrl+click (work-open).
+#   display CLIENT           the far end of work-display: a Wayland socket
+#                            here whose windows appear on CLIENT's screen
+#   runtime-dir              where that socket and tmux's are (and makes
+#                            the directory)
+#   _server                  start the tmux server (the work-tmux service)
+#
+# The tmux server is one per machine, on its own socket, with its own config
+# ($WORK_TMUX_CONF); each project is a session in it, named after it, with
+# the name as typed in @work_project (tmux has no dots in session names).
+
+rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/work-sessions
+sock=$rt/tmux.sock
+sep=$'\x1f' # between fields read back from tmux: never in a name, never collapsed
+
+tm() { tmux -S "$sock" "$@"; }
+die() {
+  echo "work-host: $*" >&2
+  exit 1
+}
+server_up() { tm show-options -s exit-empty >/dev/null 2>&1; }
+# this machine's colour (see default.nix), for the borders and the badge
+accent() {
+  local pair
+  for pair in $WORK_ACCENTS; do
+    if [[ ${pair%%=*} == "$(uname -n)" ]]; then
+      echo "${pair#*=}"
+      return
+    fi
+  done
+  echo "$WORK_ACCENT_DEFAULT"
+}
+start_server() {
+  mkdir -p "$rt/clients"
+  chmod 700 "$rt"
+  WORK_ACCENT=$(accent) tmux -S "$sock" -f "$WORK_TMUX_CONF" start-server
+}
+# The service is the usual way: the server then belongs to no login. Without
+# the unit (a machine not rebuilt yet) it is started from here.
+ensure_server() {
+  if server_up; then return 0; fi
+  systemctl --user start work-tmux.service 2>/dev/null || start_server
+  server_up || die "the tmux server didn't start"
+}
+check_project() {
+  [[ -n $1 && $1 != .* && $1 != -* && $1 != */* && $1 != *[[:cntrl:]]* ]] \
+    || die "not a project name: '$1'"
+}
+# the id of PROJECT's session, if it is running
+session_of() {
+  local id project
+  server_up || return 0
+  while IFS=$sep read -r id project; do
+    if [[ $project == "$1" ]]; then
+      echo "$id"
+      return
+    fi
+  done < <(tm list-sessions -F "#{session_id}$sep#{@work_project}")
+}
+
+case ${1:-} in
+  list)
+    self=$(readlink -f "$0")
+    commit=unknown
+    if c=$(git -C "$HOME/nixos-config" rev-parse --short HEAD 2>/dev/null); then
+      commit=$c
+      if ! git -C "$HOME/nixos-config" diff --quiet HEAD 2>/dev/null; then commit+="+changes"; fi
+    fi
+    printf 'stamp\t%s\t%s\n' "${self%/bin/*}" "$commit"
+
+    declare -A live=()
+    if server_up; then
+      while IFS=$sep read -r project windows attached; do
+        if [[ -n $project ]]; then live[$project]=$windows$'\t'$attached; fi
+      done < <(tm list-sessions -F "#{@work_project}$sep#{session_windows}$sep#{session_attached}")
+    fi
+    for project in "${!live[@]}"; do
+      printf 'live\t%s\t%s\n' "$project" "${live[$project]}"
+    done | sort
+    if [[ -d $HOME/work ]]; then
+      find "$HOME/work" -mindepth 1 -maxdepth 1 -type d -not -name '.*' -printf '%T@\t%f\n' \
+        | sort -rn | cut -f2- \
+        | while IFS= read -r project; do
+          if [[ -z ${live[$project]:-} ]]; then printf 'idle\t%s\n' "$project"; fi
+        done
+    fi
+    ;;
+
+  attach)
+    shift
+    client=$(uname -n)
+    reattach=0
+    while [[ ${1:-} == --* ]]; do
+      case $1 in
+        --client)
+          client=$2
+          shift 2
+          ;;
+        --reattach)
+          reattach=1
+          shift
+          ;;
+        *) die "attach: unknown option $1" ;;
+      esac
+    done
+    project=${1:-}
+    check_project "$project"
+    [[ $client =~ ^[A-Za-z0-9._-]+$ ]] || die "not a machine name: '$client'"
+
+    ensure_server
+    id=$(session_of "$project")
+    if [[ -z $id ]]; then
+      if ((reattach)); then exit 3; fi
+      dir=$HOME/work/$project
+      mkdir -p -- "$dir"
+      # tmux turns . and : in a session name into _; two projects can then
+      # want the same name, and the second gets a number
+      base=${project//[.:]/_}
+      name=$base
+      n=2
+      while tm has-session -t "=$name" 2>/dev/null; do
+        name=$base-$n
+        n=$((n + 1))
+      done
+      id=$(tm new-session -d -P -F '#{session_id}' -s "$name" -c "$dir")
+      tm set-option -t "$id" @work_project "$project"
+    fi
+    # which machine this terminal is on, for work-open
+    if tty=$(tty); then
+      mkdir -p "$rt/clients"
+      printf '%s\n' "$client" >"$rt/clients/${tty//\//_}"
+    fi
+    exec tmux -S "$sock" attach-session -t "$id"
+    ;;
+
+  display)
+    client=${2:-}
+    [[ $client =~ ^[A-Za-z0-9._-]+$ ]] || die "not a machine name: '$client'"
+    mkdir -p "$rt"
+    display=$rt/display-$client
+    # left over from a link that died: waypipe won't replace them itself
+    rm -f -- "$display" "$display.lock"
+    # GPU buffers don't cross machines with different drivers reliably (the
+    # pc's is nvidia's); viewers are fine drawing in memory
+    exec waypipe --no-gpu -s "$display.link" --display "$display" server -- sleep infinity
+    ;;
+
+  runtime-dir)
+    # made here: work-display's ssh forwards a socket into it before any
+    # command of ours gets to run
+    mkdir -p "$rt"
+    chmod 700 "$rt"
+    echo "$rt"
+    ;;
+
+  _server)
+    start_server
+    ;;
+
+  *)
+    echo "work-host: run by work(1), see its source" >&2
+    exit 2
+    ;;
+esac

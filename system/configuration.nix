@@ -182,6 +182,11 @@
         "libvirtd"
       ];
       openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
+      # The user's services run from boot and outlive every login, rather
+      # than from first login to last logout: work sessions (home/
+      # work-sessions) are a tmux server among them, and mustn't end
+      # because a desktop session or the last ssh connection did.
+      linger = true;
     };
     root.openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
   };
