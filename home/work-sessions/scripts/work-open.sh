@@ -26,7 +26,8 @@ sock=$rt/tmux.sock
 # extensions bat shows rather than the editor
 viewed=" md markdown txt text log csv tsv json jsonl ndjson diff patch out "
 
-tm() { tmux -S "$sock" "$@"; }
+# -u: names come back as they are (UTF-8) whatever locale this runs in
+tm() { tmux -u -S "$sock" "$@"; }
 say() { tm display-message -t "$pane" "$1" || true; }
 
 tty="" pane="" cwd="" root="" x=0 line="" link=""

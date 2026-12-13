@@ -175,6 +175,27 @@ let
         WORK_GHOSTTY_CONF = "${ghosttyConf}";
       };
 
+  # work-host and work-pane against a real tmux server, in a locale that
+  # isn't UTF-8 (scripts/work-sessions-test.sh). Part of the home closure
+  # (home.extraDependencies below), so it runs when they change and a
+  # failure fails the rebuild.
+  roundTrip = pkgs.runCommand "work-sessions-test" {
+    nativeBuildInputs = [
+      (script "work-sessions-test"
+        [
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.tmux
+          pkgs.util-linux
+        ]
+        {
+          WORK_HOST = lib.getExe work-host;
+          WORK_PANE = lib.getExe work-pane;
+        }
+      )
+    ];
+  } "work-sessions-test > $out";
+
   # --- tmux --------------------------------------------------------------------
 
   # The server's config: the palette and the scripts as variables, tmux.conf,
@@ -264,6 +285,8 @@ in
     work-display
   ];
 
+  home.extraDependencies = [ roundTrip ];
+
   wayland.windowManager.hyprland.extraLuaFiles = {
     work_sessions = hyprlandConfig;
     work_sessions_data = {
@@ -273,15 +296,23 @@ in
   };
 
   systemd.user.services = {
-    # The tmux server. A rebuild must never restart it: that would end every
-    # session. So the unit names work-host by its place in the profile, which
-    # doesn't change when its store path does, and keep-old tells sd-switch
-    # (home-manager's activation) to leave a running one alone regardless.
+    # The tmux server. A rebuild must never stop it: that would end every
+    # session. sd-switch (home-manager's activation) would, in two cases:
+    # - the unit changed. So it names work-host by its place in the profile,
+    #   which doesn't change when its store path does, and keep-old says to
+    #   leave a running one alone regardless.
+    # - the new generation has no such unit (a rollback, a switch to a
+    #   config from before work sessions). keep-old isn't read then, but
+    #   sd-switch leaves a unit that refuses to be stopped by hand.
+    # So `systemctl --user stop work-tmux` is refused too. Shutdown isn't
+    # affected. To end the server on purpose, close the sessions, or:
+    #   tmux -S $XDG_RUNTIME_DIR/work-sessions/tmux.sock kill-server
     # A new config takes effect when the server next starts.
     work-tmux = {
       Unit = {
         Description = "tmux server holding the work sessions";
         X-SwitchMethod = "keep-old";
+        RefuseManualStop = true;
       };
       Service = {
         Type = "forking";

@@ -48,7 +48,12 @@
    :terminal      #(.. "if -F '#{e|>:#{pane_width},#{e|*:#{pane_height},2}}'"
                        " { split-window -h -c '#{pane_current_path}' }"
                        " { split-window -v -c '#{pane_current_path}' }")
-   :close         #"kill-pane"
+   ;; An idle shell just closes, like a window does. A terminal with a
+   ;; program in it (an agent, say) asks first: the same chord is a habit
+   ;; from the programs it shadows, and nothing brings the program back.
+   :close         #(.. "if -F '#{m/r:^(ba|z|fi|da|k)?sh$,#{pane_current_command}}'"
+                       " { kill-pane }"
+                       " { confirm-before -p 'close this terminal? #{pane_current_command} is running (y/n)' kill-pane }")
    ;; Leaving the desktop is logging out; leaving a session is detaching:
    ;; the window closes, everything in it keeps running.
    :leave         #"detach-client"

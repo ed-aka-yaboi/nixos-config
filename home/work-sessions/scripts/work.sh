@@ -200,9 +200,14 @@ open_session() {
     -e "$0" _connect "$host" "$project" >/dev/null 2>&1 </dev/null
 }
 
+# What work-host will take for a project: a directory name, and one tmux
+# can be handed as it is ("#" starts a format and ";" ends a command there).
+valid_name() {
+  [[ -n $1 && $1 != .* && $1 != -* && $1 != *[/\#\;]* && $1 != *[[:cntrl:]]* ]]
+}
 check_name() {
-  if [[ -z $1 || $1 == .* || $1 == -* || $1 == */* || $1 == *[[:cntrl:]]* ]]; then
-    pause "${red}'$1' can't be a project name${plain} (no /, no leading . or -)"
+  if ! valid_name "$1"; then
+    pause "${red}'$1' can't be a project name${plain} (no / # or ; and no leading . or -)"
     return 1
   fi
 }
@@ -254,18 +259,24 @@ restore_terminal() {
   stty sane 2>/dev/null || true
 }
 
+# ssh's own complaints go here: tmux has the screen, and restoring the
+# terminal afterwards would wipe them
+errors=""
+
 connect() {
-  local host=$1 project=$2 remote rc key reattach=()
+  local host=$1 project=$2 remote rc key started reason attached=0 quick=0 reattach=()
   if [[ $host == "$self" ]]; then
     exec "$WORK_HOST" attach "$project"
   fi
   # for what ctrl+click opens in a window (see work-display)
   systemctl --user start "work-display@$host.service" 2>/dev/null || true
+  errors=$(mktemp)
+  trap 'rm -f -- "${errors:?}"' EXIT
   while :; do
     remote=$(printf '%q ' work-host attach --client "$self" "${reattach[@]}" "$project")
-    rc=0
+    rc=0 started=$SECONDS
     ssh -t -o LogLevel=error -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 \
-      "ts.$host" "$remote" || rc=$?
+      "ts.$host" "$remote" 2>"$errors" || rc=$?
     case $rc in
       0) return 0 ;; # detached, or the session's last terminal closed
       3)
@@ -276,17 +287,41 @@ connect() {
         reattach=()
         ;;
       255)
+        # ssh itself failed. After a session that was up, that is a dropped
+        # connection: wait for the machine and attach again, however long
+        # it takes. Failing straight away, time after time, while the
+        # machine answers, is something waiting won't fix (its host key
+        # changed, the login is refused): say what ssh said, and ask.
         restore_terminal
-        printf '%s%s: connection lost.%s The session keeps running there.\nAttaching again when it answers; q closes this window.\n' "$yellow" "$host" "$plain"
+        reason=$(tail -n 2 "$errors")
+        if ((SECONDS - started >= 10)); then
+          attached=1 quick=0
+        else
+          quick=$((quick + 1))
+        fi
+        if ((quick >= 3)); then
+          printf '%s%s: ssh keeps failing.%s\n%s\nEnter tries again, any other key closes this window. ' "$red" "$host" "$plain" "$reason"
+          read -rsn1 key || return 0
+          [[ -z $key ]] || return 0
+          quick=0
+          continue
+        fi
+        if ((attached)); then
+          printf '%s%s: connection lost.%s The session keeps running there.\n' "$yellow" "$host" "$plain"
+          reattach=(--reattach)
+        else
+          printf "%s%s: can't connect.%s\n" "$yellow" "$host" "$plain"
+        fi
+        if [[ -n $reason ]]; then printf '%s%s%s\n' "$dim" "$reason" "$plain"; fi
+        printf 'Attaching when it answers; q closes this window.\n'
         until tailscale ping --c 1 --until-direct=false --timeout 2s "$host" >/dev/null 2>&1; do
           if read -rsn1 -t 3 key && [[ $key == q ]]; then return 0; fi
         done
         # sshd may be a moment behind the network
         sleep 1
-        reattach=(--reattach)
         ;;
       *)
-        printf '\n%s%s: the session ended with an error (exit %s).%s\nEnter tries again, any other key closes this window. ' "$red" "$host" "$rc" "$plain"
+        printf '\n%s%s: the session ended with an error (exit %s).%s\n%s\nEnter tries again, any other key closes this window. ' "$red" "$host" "$rc" "$plain" "$(tail -n 2 "$errors")"
         read -rsn1 key || return 0
         [[ -z $key ]] || return 0
         ;;
@@ -317,7 +352,10 @@ case $# in
       echo "work: $host: ${failed[$host]}" >&2
       exit 1
     fi
-    if [[ -z $project || $project == .* || $project == -* || $project == */* ]]; then usage; fi
+    if ! valid_name "$project"; then
+      echo "work: '$project' can't be a project name (no / # or ; and no leading . or -)" >&2
+      exit 2
+    fi
     check_skew "$host" || exit 1
     open_session "$host" "$project"
     ;;

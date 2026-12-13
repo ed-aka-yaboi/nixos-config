@@ -18,9 +18,13 @@
 
 rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/work-sessions
 sock=$rt/tmux.sock
-sep=$'\x1f' # between fields read back from tmux: never in a name, never collapsed
+# Between fields read back from tmux. Printable, because tmux turns anything
+# else in its output into "_" for a client whose locale isn't UTF-8; and
+# never in a project name or a tmux id.
+sep=/
 
-tm() { tmux -S "$sock" "$@"; }
+# -u: names come back as they are (UTF-8) whatever locale this runs in
+tm() { tmux -u -S "$sock" "$@"; }
 # say PANE TEXT: in the status line of whoever is looking at PANE
 say() { tm display-message -t "$1" "$2" || true; }
 # -h or -v: how to split PANE along its longer side, like dwindle (a cell is
@@ -132,7 +136,7 @@ case ${1:-} in
         [[ -n $id ]] || id=$(new_scratch "$session")
         # TMUX unset: attaching from inside tmux is what we mean to do here
         tm display-popup -c "$client" -E -w 80% -h 80% \
-          "$(printf '%q ' env -u TMUX tmux -S "$sock" attach-session -t "$id")"
+          "$(printf '%q ' env -u TMUX tmux -u -S "$sock" attach-session -t "$id")"
         ;;
       send)
         pane=$3

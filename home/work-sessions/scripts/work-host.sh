@@ -26,9 +26,13 @@
 
 rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/work-sessions
 sock=$rt/tmux.sock
-sep=$'\x1f' # between fields read back from tmux: never in a name, never collapsed
+# Between fields read back from tmux. Printable, because tmux turns anything
+# else in its output into "_" for a client whose locale isn't UTF-8; and
+# never in a project name or a tmux id.
+sep=/
 
-tm() { tmux -S "$sock" "$@"; }
+# -u: names come back as they are (UTF-8) whatever locale this runs in
+tm() { tmux -u -S "$sock" "$@"; }
 die() {
   echo "work-host: $*" >&2
   exit 1
@@ -48,7 +52,7 @@ accent() {
 start_server() {
   mkdir -p "$rt/clients"
   chmod 700 "$rt"
-  WORK_ACCENT=$(accent) tmux -S "$sock" -f "$WORK_TMUX_CONF" start-server
+  WORK_ACCENT=$(accent) tmux -u -S "$sock" -f "$WORK_TMUX_CONF" start-server
 }
 # The service is the usual way: the server then belongs to no login. Without
 # the unit (a machine not rebuilt yet) it is started from here.
@@ -57,8 +61,10 @@ ensure_server() {
   systemctl --user start work-tmux.service 2>/dev/null || start_server
   server_up || die "the tmux server didn't start"
 }
+# A directory name tmux can be handed as it is: "#" starts a format and ";"
+# ends a command there. (work.sh's check_name is the same.)
 check_project() {
-  [[ -n $1 && $1 != .* && $1 != -* && $1 != */* && $1 != *[[:cntrl:]]* ]] \
+  [[ -n $1 && $1 != .* && $1 != -* && $1 != *[/\#\;]* && $1 != *[[:cntrl:]]* ]] \
     || die "not a project name: '$1'"
 }
 # the id of PROJECT's session, if it is running
@@ -145,7 +151,7 @@ case ${1:-} in
       mkdir -p "$rt/clients"
       printf '%s\n' "$client" >"$rt/clients/${tty//\//_}"
     fi
-    exec tmux -S "$sock" attach-session -t "$id"
+    exec tmux -u -S "$sock" attach-session -t "$id"
     ;;
 
   display)
