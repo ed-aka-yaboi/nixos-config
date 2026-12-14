@@ -167,8 +167,9 @@ if [[ $backup == yes ]]; then
 LUKS headers saved in $dir, readable by root only.
 A copy on this disk can't rescue this disk: copy it to other media, e.g.
   sudo cp -r $dir /run/media/\$USER/<usb>/
-and keep it out of git. With the passphrase of today, it opens the volumes,
-even after the passphrase is changed.
+and keep it out of git. Together with today's passphrase, this backup
+unlocks the volumes even after you change the passphrase, so guard it like
+the passphrase.
 EOF
 fi
 

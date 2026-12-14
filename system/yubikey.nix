@@ -44,9 +44,9 @@ let
   units = map (v: "systemd-cryptsetup@${utils.escapeSystemdPath v.name}.service") volumes;
 in
 {
-  # Smart-card daemon: the YubiKey's PIV (CCID) interface needs it. The MEP
-  # RAG master key is a software secret wrapped to PIV keys, so it can be
-  # backed up to more YubiKeys later.
+  # Smart-card daemon: anything using the YubiKey's PIV (CCID) interface
+  # needs it, such as keys wrapped to PIV on the thinkpad. FIDO2 unlock at
+  # boot doesn't.
   services.pcscd.enable = true;
 
   boot.initrd = {
@@ -57,8 +57,8 @@ in
     # header, put there by enroll-yubikey; nothing secret here.
     #
     # systemd-cryptsetup counts the YubiKey as one of its tries, so tries=4
-    # leaves three for the passphrase. A typo in the first entry spends one
-    # on each volume, since they share it.
+    # leaves three for the passphrase. systemd caches the passphrase across
+    # volumes, so a typo in the first entry spends a try on each of them.
     luks.devices = lib.listToAttrs (
       map (v: {
         inherit (v) name;
@@ -79,8 +79,9 @@ in
     # again, or with the key pulled out the graphical passphrase prompt
     # follows. RestartMode=direct keeps the unit from passing through
     # "failed", which would fail its start job and set all that off anyway.
-    # A header that fails at once stops after 5 starts in 10 s, as before.
-    # (Checked in NixOS VM tests with an emulated key, 2026-12-13.)
+    # A header that fails at once still stops, at systemd's default start
+    # limit of 5 starts in 10 s. (Checked once in NixOS VM tests with an
+    # emulated key, 2026-12-13; the tests aren't kept in this repo.)
     systemd.services = lib.genAttrs (map (lib.removeSuffix ".service") units) (_: {
       overrideStrategy = "asDropin";
       serviceConfig = {
