@@ -4,6 +4,13 @@
   pkgs,
   ...
 }:
+let
+  # old system generations: garbage collection keeps those younger than
+  # keepGenerationsFor, but never fewer than keepGenerations, which is also
+  # how many the boot menu lists
+  keepGenerations = 5;
+  keepGenerationsFor = "7d";
+in
 {
   imports = [
     ./wm/hyprland
@@ -37,12 +44,6 @@
     };
     # dedupe identical files in the store via hardlinks
     optimise.automatic = true;
-    # daily collection of unrooted paths and old generations
-    gc = {
-      automatic = true;
-      dates = "daily";
-      options = "--delete-older-than 7d";
-    };
   };
 
   nixpkgs.config.allowUnfree = true;
@@ -51,7 +52,7 @@
     loader = {
       systemd-boot = {
         enable = true;
-        configurationLimit = 5;
+        configurationLimit = keepGenerations;
         # no editing the kernel command line at the boot menu (init=/bin/sh)
         editor = false;
       };
@@ -197,14 +198,16 @@
 
   programs = {
     # `nh os switch` (or boot/test): builds with a progress tree and shows what
-    # changes before activating. It also does the weekly garbage collection.
+    # changes before activating. It also does the daily garbage collection
+    # (not nix.gc as well: the two conflict, and nix.gc can't keep a minimum).
     nh = {
       enable = true;
       flake = "${config.users.users.${config.my.user}.home}/nixos-config";
       clean = {
         enable = true;
-        # as before: 180 days, but never fewer than the 5 boot menu entries
-        extraArgs = "--keep 5 --keep-since 180d";
+        # daily, with short retention to save disk (it filled on 2026-12-09)
+        dates = "daily";
+        extraArgs = "--keep ${toString keepGenerations} --keep-since ${keepGenerationsFor}";
       };
     };
     steam.enable = true;
