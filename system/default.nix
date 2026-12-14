@@ -9,6 +9,7 @@
     ./configuration.nix
     ./home-manager.nix
     ./nix-peers.nix
+    ./yubikey.nix
     inputs.stylix.nixosModules.stylix
   ];
 }

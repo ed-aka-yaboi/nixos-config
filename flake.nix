@@ -86,6 +86,16 @@
         _module.args = { inherit inputs; };
       };
 
+      # `nix run .#enroll-yubikey-<host>`: from the installer, after disko and
+      # before nixos-install, puts the YubiKey in the new disk's LUKS headers
+      # (system/yubikey.nix). Installed hosts have it as `enroll-yubikey`.
+      packages.x86_64-linux = nixpkgs.lib.listToAttrs (
+        map (host: {
+          name = "enroll-yubikey-${host}";
+          value = inputs.self.nixosConfigurations.${host}.config.system.build.enrollYubikey;
+        }) hosts
+      );
+
       nixosConfigurations = nixpkgs.lib.genAttrs hosts mkHost // {
         # installer: `nix build .#nixosConfigurations.iso.config.system.build.isoImage`
         iso = nixpkgs.lib.nixosSystem {
