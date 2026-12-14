@@ -52,6 +52,12 @@
   :initial "{\"available\":false,\"state\":\"off\",\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
   "@peers@ status")
 
+;; AI work on every host (claude-progress), on a master's bar: the bar's
+;; summary and each task's meter. The rows come from ai_tasks (dropdowns).
+(deflisten ai_progress
+  :initial "{\"count\":0,\"summary\":{\"state\":\"\",\"icon\":\"\",\"text\":\"\",\"fill\":\"\",\"empty\":\"\"},\"tasks\":{}}"
+  "@claude-progress@ watch levels")
+
 (defpoll claude :interval "30s"
   :initial "{\"available\":false,\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\",\"tooltip\":\"\"}"
   "@claude@")
@@ -61,6 +67,10 @@
 ;; action. The *_show_* flags reveal the detail sections on hover; they stay
 ;; revealed until the dropdown closes (collapsing on every edge crossing made
 ;; the dropdown jump around under the pointer).
+
+;; AI tasks: changes only when a task comes or goes; the meters are in
+;; ai_progress, so a progress update doesn't rebuild the rows.
+(deflisten ai_tasks :initial "[]" "@claude-progress@ watch list")
 
 ;; Wi-Fi
 (defvar wifi_scanning false)
@@ -148,6 +158,13 @@
              :text {formattime(EWW_TIME, "%A %-d %B %Y")}))
     ;; opens on the current month with today selected (highlighted)
     (calendar :class "cal" :show-week-numbers true)))
+
+(defwindow progress-menu [monitor x]
+  :monitor monitor
+  :geometry (geometry :x x :y "0px" :anchor "top left")
+  :stacking "overlay"
+  :namespace "eww-popup"
+  (progress-menu))
 
 (defwindow claude-menu [monitor x]
   :monitor monitor
@@ -262,6 +279,7 @@
       (active-window))
     (box :class "right" :halign "end" :space-evenly false
       (battery-status)
+      (ai-progress :monitor monitor)
       (claude-usage :monitor monitor)
       (volume-control :monitor monitor)
       (brightness-control :monitor monitor)
@@ -326,6 +344,19 @@
       (box :space-evenly false :spacing 6
         (label :class "icon" :text {peers.icon})
         (label :class "value" :text {peers.text})))))
+
+;; Only while some AI task is up (or just finished): its meter and %, or how
+;; many are running and their average.
+(defwidget ai-progress [monitor]
+  (revealer :reveal {ai_progress.count > 0} :transition "slideleft" :duration "0ms"
+    (eventbox :onhover "@popup@ hover progress-menu ${monitor}"
+              :onhoverlost "@popup@ leave"
+      (box :class "seg progress ${ai_progress.summary.state}" :space-evenly false :spacing 6
+        (label :class "icon" :text {ai_progress.summary.icon})
+        (box :class "meter" :space-evenly false
+          (label :class "meter-fill" :text {ai_progress.summary.fill})
+          (label :class "meter-empty" :text {ai_progress.summary.empty}))
+        (label :class "pct" :text {ai_progress.summary.text})))))
 
 (defwidget claude-usage [monitor]
   (eventbox :onhover "@popup@ hover claude-menu ${monitor}"
@@ -444,6 +475,31 @@
         (label :class "pct" :xalign 1 :text "${claude.week}%"))
       (label :class "menu-empty" :xalign 0 :text {claude.week_reset}))
     (label :class "menu-status" :xalign 0 :text {claude.updated})))
+
+;; AI tasks from every host, oldest first: name, project@host, meter, and a
+;; status line (count, elapsed time, the task's own text).
+(defwidget progress-menu []
+  (dropdown :width @progress-menu-width@
+    (box :class "menu-header" :space-evenly false
+      (label :class "menu-title" :hexpand true :xalign 0 :text "ai tasks"))
+    (revealer :reveal {arraylength(ai_tasks) == 0} :transition "slidedown" :duration "0ms"
+      (label :class "menu-empty" :xalign 0 :text "nothing running"))
+    (box :class "tasks" :orientation "v" :space-evenly false :spacing 8
+      (for task in ai_tasks
+        (progress-row :task task)))))
+
+(defwidget progress-row [task]
+  (box :class "task ${ai_progress.tasks?.[task.id]?.state ?: ''}"
+       :orientation "v" :space-evenly false :spacing 2
+    (box :space-evenly false :spacing 8
+      (label :class "task-name" :hexpand true :xalign 0 :limit-width 30 :text {task.name})
+      (label :class "row-tag" :limit-width 20 :text {task.tag})
+      (label :class "pct" :xalign 1 :text {ai_progress.tasks?.[task.id]?.right ?: ""}))
+    (box :class "meter" :space-evenly false
+      (label :class "meter-fill" :text {ai_progress.tasks?.[task.id]?.fill ?: ""})
+      (label :class "meter-empty" :text {ai_progress.tasks?.[task.id]?.empty ?: ""}))
+    (label :class "menu-empty" :xalign 0 :limit-width 50
+           :text {ai_progress.tasks?.[task.id]?.text ?: ""})))
 
 ;; Brightness
 (defwidget brightness-menu []

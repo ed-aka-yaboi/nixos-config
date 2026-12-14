@@ -45,8 +45,8 @@
     let
       # Each host is hosts/<name> (its hardware and my.* facts) on top of the
       # shared system/. Modules get the flake inputs as `inputs`, the host
-      # names as `hosts` (home/tailscale-ssh.nix makes update-<host>), and
-      # `remoteBuilders` (system/nix-peers.nix).
+      # names as `hosts` (home/tailscale-ssh.nix makes update-<host>),
+      # `remoteBuilders` (system/nix-peers.nix) and `aiMasters`.
       hosts = [
         "thinkpad"
         "pc"
@@ -55,10 +55,20 @@
       remoteBuilders = {
         thinkpad = [ "pc" ];
       };
+      # hosts whose bar shows the progress of AI work on every host
+      # (claude-progress, home/wm/hyprland/eww)
+      aiMasters = [ "thinkpad" ];
       mkHost =
         name:
         nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs hosts remoteBuilders; };
+          specialArgs = {
+            inherit
+              inputs
+              hosts
+              remoteBuilders
+              aiMasters
+              ;
+          };
           modules = [
             ./hosts/${name}
             ./system

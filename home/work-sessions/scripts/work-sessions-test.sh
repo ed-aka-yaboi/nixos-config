@@ -110,6 +110,37 @@ third=$(tm split-window -P -F '#{pane_id}' -t "$first")
 [[ $(tm display-message -p -t "$third" '#{session_id}') == "$(tm display-message -p -t "$second" '#{session_id}')" ]] \
   || fail "the second terminal sent to the scratchpad made another one"
 [[ $(sessions) == 3 ]] || fail "expected two sessions and a scratchpad"
+
+# --- who is looking ---------------------------------------------------------------
+
+# as if run in PANE's terminal
+in_pane() {
+  local pane=$1
+  shift
+  TMUX="$XDG_RUNTIME_DIR/work-sessions/tmux.sock,1,0" TMUX_PANE=$pane "$WORK_HOST" "$@"
+}
+status=0
+"$WORK_HOST" clients >/dev/null 2>&1 || status=$?
+[[ $status == 3 ]] || fail "clients outside a work session: exit $status, not 3"
+[[ $(in_pane "$first" here) == "my proj" ]] || fail "here: $(in_pane "$first" here)"
+[[ $(in_pane "$third" here) == "my proj" ]] || fail "here, from the scratchpad: $(in_pane "$third" here)"
+[[ $(in_pane "$first" clients) == "$(uname -n)" ]] || fail "clients: $(in_pane "$first" clients)"
+attach --client faraway "my proj"
+far() { grep -qxF faraway <<<"$(in_pane "$first" clients)"; }
+eventually far || fail "a client attached from another machine isn't listed: $(in_pane "$first" clients)"
+[[ $(in_pane "$third" clients) == "$(in_pane "$first" clients)" ]] || fail "the scratchpad sees other clients"
+# wait-client: clients already attached, sitting idle, don't count; a new
+# one does (one used again does too; not tested here)
+waitfile=$PWD/waited
+( in_pane "$first" wait-client >"$waitfile" ) &
+waiter=$!
+sleep 1
+kill -0 "$waiter" 2>/dev/null || fail "wait-client returned for clients already attached: $(cat "$waitfile")"
+attach --client newcomer "my proj"
+waited_done() { ! kill -0 "$waiter" 2>/dev/null; }
+eventually waited_done || { kill "$waiter"; fail "wait-client missed a new client"; }
+[[ $(cat "$waitfile") == newcomer ]] || fail "wait-client: $(cat "$waitfile")"
+
 tm kill-session -t "$session"
 gone() { [[ $(sessions) == 1 ]]; }
 eventually gone || fail "the scratchpad outlived its session"

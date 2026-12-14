@@ -213,6 +213,45 @@ button.seg:hover,
   color: $muted;
 }
 
+// AI tasks (claude-progress): the bar segment and the dropdown's rows. Same
+// meters as the Claude usage ones; green once done, red once failed.
+.progress,
+.task {
+  .meter-fill {
+    color: $sub;
+  }
+
+  .meter-empty {
+    color: $dim;
+  }
+
+  .pct {
+    color: $fg;
+  }
+
+  &.done {
+    .meter-fill,
+    .pct {
+      color: $green;
+    }
+  }
+
+  &.failed {
+    .meter-fill,
+    .pct {
+      color: $red;
+    }
+  }
+}
+
+.progress.running .icon {
+  color: $sub;
+}
+
+.task-name {
+  color: $fg;
+}
+
 
 .volume.muted .value {
   color: $muted;

@@ -18,6 +18,16 @@
 #                            here whose windows appear on CLIENT's screen
 #   runtime-dir              where that socket and tmux's are (and makes
 #                            the directory)
+#   here                     the project of the work session this terminal
+#                            is in (exit 3: it isn't in one)
+#   clients                  the machines attached to that session, one per
+#                            line, the one used most recently first; none
+#                            means nobody is looking (exit 3: not in a work
+#                            session)
+#   wait-client              waits until the user is back at that session:
+#                            a machine attaches, or one attached is used
+#                            again (a key pressed). Prints that machine.
+#                            For an agent's monitor: ask its questions then.
 #   _server                  start the tmux server (the work-tmux service)
 #
 # The tmux server is one per machine, on its own socket, with its own config
@@ -66,6 +76,38 @@ ensure_server() {
 check_project() {
   [[ -n $1 && $1 != .* && $1 != -* && $1 != *[/\#\;]* && $1 != *[[:cntrl:]]* ]] \
     || die "not a project name: '$1'"
+}
+# The work session of the terminal this runs in (its parent's, for one in
+# the scratchpad); fails when this isn't a terminal of one.
+current_session() {
+  local id parent
+  [[ -n ${TMUX:-} && -n ${TMUX_PANE:-} && ${TMUX%%,*} == "$sock" ]] || return 1
+  id=$(tm display-message -p -t "$TMUX_PANE" '#{session_id}' 2>/dev/null) || return 1
+  [[ -n $id ]] || return 1
+  parent=$(tm display-message -p -t "$id" '#{@work_parent}' 2>/dev/null || true)
+  echo "${parent:-$id}"
+}
+# SESSION's clients, the most recently used first: "TTY CREATED MACHINE
+# ACTIVITY" each. attach records each client's machine by its terminal; a
+# client attached some other way is on this one. Fails when the session is
+# gone. (Typing in the scratchpad popup counts for the scratchpad's own
+# client, not the session's: with two machines attached, the one typing
+# there may not come out first.)
+session_clients() {
+  local activity created tty machine
+  tm has-session -t "$1" 2>/dev/null || return 1
+  # the tty last: it has slashes, and read gives the last name the rest
+  while IFS=$sep read -r activity created tty; do
+    machine=$(cat "$rt/clients/${tty//\//_}" 2>/dev/null || true)
+    if [[ -z $machine ]]; then machine=$(uname -n); fi
+    printf '%s %s %s %s\n' "$tty" "$created" "$machine" "$activity"
+  done < <(tm list-clients -t "$1" -F "#{client_activity}$sep#{client_created}$sep#{client_tty}" | sort -rn)
+}
+# the machines attached to SESSION, each once, the most recently used first
+attached_clients() {
+  local all
+  all=$(session_clients "$1") || return 1
+  awk 'NF && !seen[$3]++ { print $3 }' <<<"$all"
 }
 # the id of PROJECT's session, if it is running
 session_of() {
@@ -172,6 +214,35 @@ case ${1:-} in
     mkdir -p "$rt"
     chmod 700 "$rt"
     echo "$rt"
+    ;;
+
+  here)
+    id=$(current_session) || exit 3
+    tm display-message -p -t "$id" '#{@work_project}'
+    ;;
+
+  clients)
+    id=$(current_session) || exit 3
+    attached_clients "$id" || die "the work session ended"
+    ;;
+
+  wait-client)
+    id=$(current_session) || exit 3
+    # A client as it is now doesn't count: one left behind by a machine
+    # that went to sleep stays listed until ssh notices (a minute or two).
+    # A new client does, and so does one that is used again: its activity
+    # moves on (a stale one's never does).
+    before=$(session_clients "$id" | awk 'NF { print $1, $2, $4 }') || die "the work session ended"
+    while :; do
+      now=$(session_clients "$id") || die "the work session ended"
+      back=$(awk 'NR == FNR { seen[$0]; next } NF && !(($1 " " $2 " " $4) in seen) { print $3 }' \
+        <(printf '%s\n' "$before") <(printf '%s\n' "$now"))
+      if [[ -n $back ]]; then
+        printf '%s\n' "$back" | awk '!seen[$0]++'
+        exit 0
+      fi
+      sleep 2
+    done
     ;;
 
   _server)

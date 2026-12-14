@@ -14,6 +14,10 @@
 # reply from the daemon within 100ms starts a second daemon of its own, with
 # its own copy of the window (see open_bar in scripts/bar.sh).
 #
+# AI progress: `claude-progress` puts long-running work up as progress bars on
+# the bar of every host in flake.nix's aiMasters, from whichever host it runs
+# on. The claude-progress-sync service keeps the masters current.
+#
 # Claude usage: Claude Code's status line input carries the plan rate limits,
 # so `claude-statusline` (installed below) caches them for the bar and prints
 # Claude Code's status line. Activation points Claude Code at it (see
@@ -23,6 +27,8 @@
   osConfig,
   lib,
   pkgs,
+  hosts,
+  aiMasters,
   ...
 }:
 let
@@ -48,6 +54,7 @@ let
     idle-menu = 360;
     brightness-menu = 300;
     claude-menu = 360;
+    progress-menu = 420;
   };
 
   scripts = rec {
@@ -149,13 +156,43 @@ let
       pkgs.jq
       pkgs.coreutils
       pkgs.util-linux
+      pkgs.systemd # Hyprland's environment, when run over ssh
     ];
-    claude-ask-hook = script "claude-ask-hook" [
-      claude-ask
-      hyprland
-      pkgs.jq
-      pkgs.coreutils
-    ];
+    claude-progress = pkgs.writeShellApplication {
+      name = "claude-progress";
+      runtimeInputs = [
+        pkgs.jq
+        pkgs.coreutils
+        pkgs.gnused
+        pkgs.gawk # run's output filter
+        pkgs.findutils
+        pkgs.util-linux # flock, setsid
+        pkgs.inotify-tools
+        pkgs.openssh # to the other masters, as ts.<host>
+      ];
+      runtimeEnv = {
+        THIS_HOST = osConfig.networking.hostName;
+        AI_MASTERS = lib.concatStringsSep " " aiMasters;
+      };
+      text = builtins.readFile ./scripts/claude-progress.sh;
+    };
+    # work-host (home/work-sessions) comes from the profile on PATH: outside
+    # a work session it isn't needed
+    claude-ask-hook = pkgs.writeShellApplication {
+      name = "claude-ask-hook";
+      runtimeInputs = [
+        claude-ask
+        hyprland
+        pkgs.jq
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnugrep
+        pkgs.openssh # to ask on a master's screen, as ts.<host>
+        pkgs.tailscale # is it there at all, when ssh fails
+      ];
+      runtimeEnv.AI_MASTERS = lib.concatStringsSep " " aiMasters;
+      text = builtins.readFile ./scripts/claude-ask-hook.sh;
+    };
     battery-notify = script "battery-notify" [
       battery
       pkgs.jq
@@ -205,6 +242,7 @@ let
       popup = getExe scripts.popup;
       audio-menu = getExe scripts.audio-menu;
       claude-ask = getExe scripts.claude-ask;
+      claude-progress = getExe scripts.claude-progress;
       powermenu = getExe scripts.powermenu;
       monmenu = getExe scripts.monmenu;
     }
@@ -256,7 +294,8 @@ let
   };
 
   # Claude Code's multiple-choice questions (AskUserQuestion) pop up as
-  # claude-ask cards when the user isn't at a terminal; see claude-ask-hook.
+  # claude-ask cards when the user isn't at a terminal: here, or in a work
+  # session on the AI master attached to it; see claude-ask-hook.
   claudeAskHook = {
     matcher = "AskUserQuestion";
     hooks = [
@@ -270,6 +309,13 @@ let
   };
 in
 {
+  assertions = [
+    {
+      assertion = lib.all (m: lib.elem m hosts) aiMasters;
+      message = "flake.nix: every host in aiMasters must be in hosts";
+    }
+  ];
+
   programs.eww.enable = true;
   xdg.configFile."eww".source = ewwConfig;
 
@@ -281,6 +327,7 @@ in
       scripts.claude-statusline
       scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
       scripts.claude-ask-hook
+      scripts.claude-progress # long-running work as progress bars on the masters' bars
       scripts.powermenu # Super+Escape (hyprland.fnl)
       scripts.monmenu # Super+M (hyprland.fnl)
     ];
@@ -348,6 +395,20 @@ in
       RestartSec = 2;
     };
     Install.WantedBy = [ graphical ];
+  };
+
+  # Every minute: ends tasks whose owner is gone, drops finished ones, and
+  # resends this host's tasks to the masters (one that was asleep catches
+  # up). A loop rather than a timer, to keep a line a minute out of the
+  # journal.
+  systemd.user.services.claude-progress-sync = {
+    Unit.Description = "Send this host's AI task progress to the AI masters";
+    Service = {
+      ExecStart = "${getExe scripts.claude-progress} sync --loop";
+      Restart = "always";
+      RestartSec = 10;
+    };
+    Install.WantedBy = [ "default.target" ];
   };
 
   systemd.user.services.battery-notify = lib.mkIf config.my.hasBattery {

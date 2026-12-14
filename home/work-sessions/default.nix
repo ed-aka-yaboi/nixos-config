@@ -139,6 +139,7 @@ let
       [
         pkgs.coreutils
         pkgs.findutils
+        pkgs.gawk
         pkgs.git
         pkgs.systemd
         pkgs.tmux
