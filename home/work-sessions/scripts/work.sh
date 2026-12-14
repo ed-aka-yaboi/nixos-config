@@ -8,6 +8,11 @@
 #   work HOST              that machine's projects
 #   work HOST PROJECT      straight to it
 #   work --here ...        attach in this terminal instead of a new window
+#   work shift [HOST [PROJECT]]
+#                          move a project from this machine to HOST, and
+#                          carry on there: see shift_project below. PROJECT
+#                          is the session this runs in if left out, HOST
+#                          the one other machine online.
 #
 # A session opens in a window of its own (Ghostty, class work.session.HOST;
 # hyprland.fnl gives it that machine's border colour). Closing the window
@@ -16,6 +21,8 @@
 # again by itself.
 #
 #   work _connect HOST PROJECT   what runs in that window
+#   work _open HOST PROJECT      open that window on this machine's screen,
+#                                from an ssh login (work shift)
 #
 # $WORK_HOST is this machine's work-host; another machine's is found on its
 # own PATH and may be a different build, which is what the skew warning is
@@ -27,7 +34,12 @@ bold=$'\e[1m' dim=$'\e[2m' green=$'\e[32m' red=$'\e[31m' yellow=$'\e[33m' plain=
 
 usage() {
   echo "usage: work [--here] [HOST [PROJECT]]" >&2
+  echo "       work shift [HOST [PROJECT]]" >&2
   exit 2
+}
+die() {
+  echo "work: $*" >&2
+  exit 1
 }
 
 # list_host HOST: its `work-host list`
@@ -329,11 +341,166 @@ connect() {
   done
 }
 
+# --- shifting a project to another machine --------------------------------------
+
+# The display of this machine's compositor, as the user manager has it (uwsm
+# puts it there), for _open: an ssh login has none of its own.
+import_display() {
+  local var
+  while IFS= read -r var; do
+    case $var in
+      WAYLAND_DISPLAY=* | HYPRLAND_INSTANCE_SIGNATURE=*) export "${var?}" ;;
+    esac
+  done < <(systemctl --user show-environment 2>/dev/null || true)
+}
+
+# Claude Code's processes working in DIR or below it, by pid
+claudes_in() {
+  local dir=$1 proc comm cwd
+  for proc in /proc/[0-9]*; do
+    comm=$(cat "$proc/comm" 2>/dev/null) || continue
+    [[ $comm == claude || $comm == .claude-wrapped ]] || continue
+    cwd=$(readlink "$proc/cwd" 2>/dev/null) || continue
+    if [[ $cwd == "$dir" || $cwd == "$dir"/* ]]; then echo "${proc#/proc/}"; fi
+  done
+}
+
+# shift_project [HOST [PROJECT]]: ~/work/PROJECT moves from this machine to
+# HOST, and with it Claude Code's conversations started in that directory
+# (~/.claude/projects/SLUG, named the way the claude wrapper and Claude Code
+# name it; ones started in a subdirectory stay here). Claude is stopped here
+# first, so its last conversation is whole. Then PROJECT's session starts on
+# HOST with `claude --continue` typed into it, opens in a window on the
+# screen of whoever is using this one, and this one ends. This machine's
+# copy goes to ~/work/.shifted (which the picker doesn't list), not away.
+# Other programs left running in the session see their files copied while
+# they run, and are not started again there.
+shift_project() {
+  local to=${1:-} project=${2:-} host kind name dir slug convos stamp answer viewer viewers
+  local remote live=0 candidates=() pids=() pid tries
+  if [[ -z $project ]]; then
+    project=$("$WORK_HOST" here) \
+      || die "shift: not in a work session: say which project (work shift HOST PROJECT)"
+  fi
+  valid_name "$project" || die "shift: '$project' can't be a project name"
+  dir=$HOME/work/$project
+  [[ -d $dir ]] || die "shift: $project isn't on this machine: run this where it is"
+
+  find_machines
+  if [[ -z $to ]]; then
+    for host in "${hosts[@]}"; do
+      if [[ $host != "$self" && ${state[$host]} == online ]]; then candidates+=("$host"); fi
+    done
+    ((${#candidates[@]} == 1)) \
+      || die "shift: say which machine to (online: ${candidates[*]:-none})"
+    to=${candidates[0]}
+  fi
+  [[ $to != "$self" ]] || die "shift: $project is on $self already"
+  [[ -n ${state[$to]:-} ]] || state[$to]=online
+  printf '%sasking %s...%s\r' "$dim" "$to" "$plain" >&2
+  probe "$to"
+  [[ -n ${listed[$to]:-} ]] || die "shift: $to: ${failed[$to]}"
+  while IFS=$'\t' read -r kind name _; do
+    if [[ ($kind == live || $kind == idle) && $name == "$project" ]]; then
+      die "shift: $to has a $project of its own already; nothing moved"
+    fi
+  done <<<"${listed[$to]}"
+  check_skew "$to" || exit 1
+
+  while IFS=$'\t' read -r kind name _; do
+    if [[ $kind == live && $name == "$project" ]]; then live=1; fi
+  done < <("$WORK_HOST" list)
+  slug=${dir//[^A-Za-z0-9]/-}
+  convos=$HOME/.claude/projects/$slug
+  mapfile -t pids < <(claudes_in "$dir")
+  stamp=$(date +%Y%m%d-%H%M%S)
+
+  printf '%sShift %s from %s to %s:%s\n' "$bold" "$project" "$self" "$to" "$plain"
+  if ((${#pids[@]})); then
+    printf '  - stop Claude Code here (%s running in it)\n' "${#pids[@]}"
+  fi
+  printf '  - copy ~/work/%s to %s\n' "$project" "$to"
+  if [[ -d $convos ]]; then
+    printf "  - copy its Claude conversations, and start 'claude --continue' there\n"
+  else
+    printf "  - start 'claude' there (no Claude conversations here to carry on)\n"
+  fi
+  printf '  - keep this copy as ~/work/.shifted/%s.%s\n' "$project" "$stamp"
+  if ((live)); then printf '  - end its session here, with everything running in it\n'; fi
+  printf 'Go ahead? [y/N] '
+  read -rn1 answer || answer=""
+  echo
+  [[ $answer == [yY] ]] || return 0
+
+  if ((${#pids[@]})); then
+    kill -TERM "${pids[@]}" 2>/dev/null || true
+    # up to ten seconds for them to save and quit
+    for ((tries = 0; tries < 50; tries++)); do
+      for pid in "${pids[@]}"; do
+        if [[ -e /proc/$pid ]]; then
+          sleep 0.2
+          continue 2
+        fi
+      done
+      break
+    done
+    for pid in "${pids[@]}"; do
+      [[ ! -e /proc/$pid ]] || die "shift: Claude Code (pid $pid) didn't stop; nothing moved"
+    done
+  fi
+
+  local rsync_ssh="ssh ${ssh_opts[*]}"
+  echo "copying $project..."
+  rsync -aH --mkpath --info=progress2 -e "$rsync_ssh" -- "$dir/" "ts.$to:work/$project/" \
+    || die "shift: copying $project to $to failed; this copy is as it was"
+  local command=claude
+  if [[ -d $convos ]]; then
+    echo "copying its Claude conversations..."
+    rsync -aH --mkpath --update -e "$rsync_ssh" -- "$convos/" "ts.$to:.claude/projects/$slug/" \
+      || die "shift: copying the Claude conversations to $to failed; this copy is as it was"
+    command="claude --continue"
+  fi
+  remote=$(printf '%q ' work-host start "$project" "$command")
+  ssh "${ssh_opts[@]}" -- "ts.$to" "$remote" \
+    || die "shift: $project is copied to $to but didn't start there; this copy is as it was"
+
+  mkdir -p "$HOME/work/.shifted"
+  mv -- "$dir" "$HOME/work/.shifted/$project.$stamp"
+
+  # the window goes to the screen of whoever is looking at this session
+  viewer=$self
+  if viewers=$("$WORK_HOST" clients 2>/dev/null) && [[ -n $viewers ]]; then
+    viewer=${viewers%%$'\n'*}
+  fi
+  if [[ $viewer == "$self" && -n ${WAYLAND_DISPLAY:-} ]] && ((!here)); then
+    open_session "$to" "$project" || true
+  elif remote=$(printf '%q ' work _open "$to" "$project") \
+    && { [[ $viewer == "$self" ]] || ! ssh "${ssh_opts[@]}" -- "ts.$viewer" "$remote"; }; then
+    printf 'Open it with: work %q %q\n' "$to" "$project"
+  fi
+  printf '%s%s is on %s now.%s\n' "$green" "$project" "$to" "$plain"
+  # last: when this runs in that session, this ends it too
+  if ((live)); then "$WORK_HOST" stop "$project"; fi
+}
+
 # --- main ----------------------------------------------------------------------
 
 if [[ ${1:-} == _connect ]]; then
   (($# == 3)) || usage
   connect "$2" "$3"
+  exit 0
+fi
+if [[ ${1:-} == _open ]]; then
+  (($# == 3)) || usage
+  if [[ -z ${WAYLAND_DISPLAY:-} ]]; then import_display; fi
+  [[ -n ${WAYLAND_DISPLAY:-} ]] || die "no display on $self to open a window on"
+  open_session "$2" "$3"
+  exit 0
+fi
+if [[ ${1:-} == shift ]]; then
+  shift
+  (($# <= 2)) || usage
+  shift_project "$@"
   exit 0
 fi
 if [[ ${1:-} == --here ]]; then

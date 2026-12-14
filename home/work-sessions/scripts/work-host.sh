@@ -14,6 +14,11 @@
 #                            With --reattach a session that is gone is not
 #                            started again: exit 3. HOST is the machine the
 #                            terminal is on, for ctrl+click (work-open).
+#   start PROJECT [COMMAND]  start PROJECT's session (and ~/work/PROJECT)
+#                            without attaching, and type COMMAND into its
+#                            first terminal. Fails if it is running already.
+#                            For `work shift`, on the machine shifted to.
+#   stop PROJECT             end PROJECT's session, if it is running
 #   display CLIENT           the far end of work-display: a Wayland socket
 #                            here whose windows appear on CLIENT's screen
 #   runtime-dir              where that socket and tmux's are (and makes
@@ -121,6 +126,25 @@ session_of() {
   done < <(tm list-sessions -F "#{session_id}$sep#{@work_project}")
 }
 
+# Start PROJECT's session, detached, and print its id.
+new_session() {
+  local project=$1 dir base name n id
+  dir=$HOME/work/$project
+  mkdir -p -- "$dir"
+  # tmux turns . and : in a session name into _; two projects can then
+  # want the same name, and the second gets a number
+  base=${project//[.:]/_}
+  name=$base
+  n=2
+  while tm has-session -t "=$name" 2>/dev/null; do
+    name=$base-$n
+    n=$((n + 1))
+  done
+  id=$(tm new-session -d -P -F '#{session_id}' -s "$name" -c "$dir")
+  tm set-option -t "$id" @work_project "$project"
+  echo "$id"
+}
+
 case ${1:-} in
   list)
     self=$(readlink -f "$0")
@@ -174,19 +198,7 @@ case ${1:-} in
     id=$(session_of "$project")
     if [[ -z $id ]]; then
       if ((reattach)); then exit 3; fi
-      dir=$HOME/work/$project
-      mkdir -p -- "$dir"
-      # tmux turns . and : in a session name into _; two projects can then
-      # want the same name, and the second gets a number
-      base=${project//[.:]/_}
-      name=$base
-      n=2
-      while tm has-session -t "=$name" 2>/dev/null; do
-        name=$base-$n
-        n=$((n + 1))
-      done
-      id=$(tm new-session -d -P -F '#{session_id}' -s "$name" -c "$dir")
-      tm set-option -t "$id" @work_project "$project"
+      id=$(new_session "$project")
     fi
     # which machine this terminal is on, for work-open
     if tty=$(tty); then
@@ -194,6 +206,26 @@ case ${1:-} in
       printf '%s\n' "$client" >"$rt/clients/${tty//\//_}"
     fi
     exec tmux -u -S "$sock" attach-session -t "$id"
+    ;;
+
+  start)
+    project=${2:-} command=${3:-}
+    check_project "$project"
+    ensure_server
+    [[ -z $(session_of "$project") ]] || die "$project is running here already"
+    id=$(new_session "$project")
+    # typed, not run in place of the shell: the terminal stays when it ends
+    if [[ -n $command ]]; then
+      tm send-keys -t "$id" -l "$command"
+      tm send-keys -t "$id" Enter
+    fi
+    ;;
+
+  stop)
+    project=${2:-}
+    check_project "$project"
+    id=$(session_of "$project")
+    if [[ -n $id ]]; then tm kill-session -t "$id"; fi
     ;;
 
   display)

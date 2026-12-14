@@ -145,6 +145,17 @@ tm kill-session -t "$session"
 gone() { [[ $(sessions) == 1 ]]; }
 eventually gone || fail "the scratchpad outlived its session"
 
+# --- start and stop (work shift) -------------------------------------------------
+
+"$WORK_HOST" start "shifted in" 'echo typed >ran' || fail "start failed"
+listed $'live\tshifted in\t1\t0' || fail "a started session isn't listed as live: $("$WORK_HOST" list)"
+ran() { [[ $(cat "$HOME/work/shifted in/ran" 2>/dev/null) == typed ]]; }
+eventually ran || fail "start didn't type its command into the first terminal"
+if "$WORK_HOST" start "shifted in" 2>/dev/null; then fail "start accepted a project that is running"; fi
+"$WORK_HOST" stop "shifted in"
+listed $'idle\tshifted in' || fail "stop left the session running: $("$WORK_HOST" list)"
+"$WORK_HOST" stop "shifted in" || fail "stop of a project that isn't running failed"
+
 tm kill-server
 wait
 echo "work-sessions-test: ok"

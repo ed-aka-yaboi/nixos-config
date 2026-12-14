@@ -4,6 +4,9 @@
 #   work               picks a machine (or a session that is running), then a
 #                      project: a directory of its ~/work, or a new name.
 #                      Super+P opens the picker. See scripts/work.sh.
+#   work shift [HOST]  moves the project of the session it runs in to HOST,
+#                      Claude Code's conversations included, and carries on
+#                      there with `claude --continue`.
 #
 # A session is a tmux session on the project's machine, one per project. It
 # opens in a Ghostty window of its own here, over ssh. Closing the window
@@ -165,6 +168,7 @@ let
         pkgs.gnugrep
         pkgs.jq
         pkgs.openssh
+        pkgs.rsync
         pkgs.systemd
         pkgs.tailscale
         pkgs.util-linux
