@@ -6,9 +6,12 @@
 # forwards over `tailscale nc`, so no Tailscale address or domain is written
 # here. Each host signs what it serves with its own key, made at first boot
 # (nix-peer-cache-key); the others trust the public keys in cache-keys.nix,
-# and use a peer's cache only once its key is there. When the peer is off,
-# the forwarder answers HTTP 421, which Lix neither retries nor caches as
-# "missing": with `fallback` it just skips that cache for a minute.
+# and use a peer's cache only once its key is there. The daemon also signs
+# every path it builds with that key, so a `nix copy --to ssh-ng://ts.<peer>`
+# of a local build is accepted too (harmonia signs only what it serves).
+# When the peer is off, the forwarder answers HTTP 421, which Lix neither
+# retries nor caches as "missing": with `fallback` it just skips that cache
+# for a minute.
 #
 # Remote builds: a host listed in flake.nix's `remoteBuilders` checks its
 # builders every 15s (nix-peer-builders). A builder is used only while it
@@ -377,6 +380,11 @@ in
         peer: "http://127.0.0.1:${toString (forwardPort peer)}?priority=60"
       ) cachePeers;
       extra-trusted-public-keys = map (peer: cacheKeys.${peer}) cachePeers;
+      # sign local builds, so they pass the peers' signature check however
+      # they get there (nix copy, copy-closure), not only through harmonia
+      # (on a fresh install, builds before nix-peer-cache-key has run at the
+      # first boot fail to sign: it runs early in multi-user.target)
+      secret-key-files = [ "${cacheKeyDir}/secret" ];
       # a peer that is off is skipped, not a failed build. Also applies to
       # the public caches: a failed download there means building instead.
       fallback = true;
