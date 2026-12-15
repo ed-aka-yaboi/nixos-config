@@ -487,6 +487,28 @@ in
     done
   '';
 
+  # Keep session transcripts. Claude Code deletes them after 30 days by default, and they are the
+  # raw traces Tender's usage evidence is built from.
+  home.activation.claudeKeepTranscripts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    settings="$HOME/.claude/settings.json"
+    jq() { ${lib.getExe pkgs.jq} "$@"; }
+    run mkdir -p "$HOME/.claude"
+    if [[ ! -e $settings ]]; then
+      run sh -c 'echo "{}" > "$1"' _ "$settings"
+    fi
+    if merged=$(jq '.cleanupPeriodDays = 36500' "$settings" 2>/dev/null); then
+      if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
+        tmp=$(mktemp "$settings.XXXXXX")
+        printf '%s\n' "$merged" >"$tmp"
+        chmod --reference="$settings" "$tmp"
+        run mv "$tmp" "$settings"
+        rm -f "$tmp" # only still there in dry-run mode
+      fi
+    else
+      warnEcho "$settings isn't valid JSON; not setting cleanupPeriodDays"
+    fi
+  '';
+
   home.activation.claudePeerTunnel = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     settings="$HOME/.claude/settings.json"
     jq() { ${lib.getExe pkgs.jq} "$@"; }
