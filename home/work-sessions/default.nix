@@ -116,7 +116,7 @@ let
       ]
       {
         WORK_SHELL = lib.getExe work-shell;
-        WORK_TOGGLE_SPLIT = "${./toggle-split.jq}";
+        WORK_LAYOUT_JQ = "${./layout.jq}";
       };
   work-open =
     script "work-open"
@@ -203,10 +203,11 @@ let
 
   # --- tmux --------------------------------------------------------------------
 
-  # The server's config: the palette and the scripts as variables, tmux.conf,
-  # then the key bindings tmux.fnl generates from the shared keys. It is
-  # loaded once here, in a throwaway server, so that a mistake in it fails
-  # the rebuild rather than the next server start.
+  # The server's config: the palette and the scripts as variables, tmux's
+  # default menus kept open, tmux.conf, then the key bindings tmux.fnl
+  # generates from the shared keys. It is loaded once here, in a throwaway
+  # server, so that a mistake in it fails the rebuild rather than the next
+  # server start.
   tmuxConf =
     pkgs.runCommand "work-tmux.conf"
       {
@@ -216,6 +217,20 @@ let
         ];
       }
       ''
+        # tmux's own right-click menus, again with -O: they stay open when
+        # the button comes up, until a click picks an item or lands
+        # elsewhere (without it, letting go anywhere but an item closes the
+        # menu). Taken from a throwaway server's bindings; none found means
+        # tmux lists them differently now, and fails the build.
+        tmux -S "$PWD/defaults.sock" -f /dev/null new-session -d -x 80 -y 24 'sleep 60'
+        tmux -S "$PWD/defaults.sock" list-keys > default-keys
+        tmux -S "$PWD/defaults.sock" kill-server
+        grep -F 'display-menu' default-keys | sed -E 's/display-menu (-O )?/display-menu -O /g' > menus.conf
+        if [ "$(grep -c 'display-menu -O' menus.conf)" -lt 5 ]; then
+          echo "found too few of tmux's default menus to re-bind" >&2
+          exit 1
+        fi
+
         {
           ${lib.concatMapStrings (name: ''
             echo '%hidden ${lib.toUpper name}="#${colors.${name}}"'
@@ -223,6 +238,8 @@ let
           echo '%hidden WORK_SHELL="${lib.getExe work-shell}"'
           echo '%hidden WORK_PANE="${lib.getExe work-pane}"'
           echo '%hidden WORK_OPEN="${lib.getExe work-open}"'
+          echo '# tmux default menus, with -O (default.nix)'
+          cat menus.conf
           cat ${./tmux.conf}
           cp ${wmKeys} wm_keys.lua
           fennel ${./tmux.fnl}

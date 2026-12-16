@@ -11,7 +11,12 @@
 ;;     does opening the scratchpad for the first time
 ;;   - dragging a tiled terminal elsewhere with the mouse (dragging a border
 ;;     resizes, and floating terminals drag)
-;;   - touchpad swipes between workspaces: gestures never reach a terminal
+;;   - resizing with Alt+Ctrl+drag (tmux.conf) follows the pointer in whole
+;;     cells, and only while the pointer is over the terminal the drag
+;;     started in
+;;   - touchpad swipes: gestures never reach a terminal, so Hyprland turns a
+;;     four-finger swipe over a session's window into keys (tmux.conf);
+;;     three fingers stay Hyprland's
 ;;   - toggle-split flips the whole row or column the terminal is in; that is
 ;;     Hyprland's pair when the terminal has one neighbour, more otherwise
 ;;
@@ -29,13 +34,29 @@
 ;; In the background: some of these open a popup, and tmux would wait for
 ;; the script before drawing it.
 (fn pane-script [args] (.. "run-shell -b \"$WORK_PANE " args "\""))
+;; Waited for: the ones that rearrange the window, so that a key pressed
+;; again doesn't start on a layout the last one is still changing.
+(fn pane-script-wait [args] (.. "run-shell \"$WORK_PANE " args "\""))
 
 ;; Hyprland's names for directions, and tmux's.
 (local directions
-  {:left  {:flag "-L" :edge "pane_at_left"   :neighbour "{left-of}"}
-   :right {:flag "-R" :edge "pane_at_right"  :neighbour "{right-of}"}
-   :up    {:flag "-U" :edge "pane_at_top"    :neighbour "{up-of}"}
-   :down  {:flag "-D" :edge "pane_at_bottom" :neighbour "{down-of}"}})
+  {:left  {:flag "-L" :edge "pane_at_left"}
+   :right {:flag "-R" :edge "pane_at_right"}
+   :up    {:flag "-U" :edge "pane_at_top"}
+   :down  {:flag "-D" :edge "pane_at_bottom"}})
+
+;; The confirmation for closing a terminal with a program in it: a menu in
+;; the middle of that terminal (the format is the menu's bottom line, hence
+;; popup_pane_top, which is the pane's top plus the menu's height).
+(local close-menu
+  (.. "display-menu -T '#[align=centre] close this terminal? '"
+      " -x '#{e|-:#{e|+:#{popup_pane_left},#{e|/:#{pane_width},2}},#{e|/:#{popup_width},2}}'"
+      " -y '#{e|-:#{e|+:#{popup_pane_top},#{e|/:#{pane_height},2}},#{e|/:#{popup_height},2}}'"
+      ;; -- : the first item starts with "-" (shown dim, can't be chosen)
+      " -- '-#{pane_current_command} is running' '' ''"
+      " ''"
+      " 'Close' y { kill-pane }"
+      " 'Keep' n { refresh-client }"))
 
 ;; Unless the terminal is at that edge already: tmux would wrap around to
 ;; the other side, Hyprland stops.
@@ -53,7 +74,7 @@
    ;; from the programs it shadows, and nothing brings the program back.
    :close         #(.. "if -F '#{m/r:^(ba|z|fi|da|k)?sh$,#{pane_current_command}}'"
                        " { kill-pane }"
-                       " { confirm-before -p 'close this terminal? #{pane_current_command} is running (y/n)' kill-pane }")
+                       " { " close-menu " }")
    ;; Leaving the desktop is logging out; leaving a session is detaching:
    ;; the window closes, everything in it keeps running.
    :leave         #"detach-client"
@@ -63,12 +84,18 @@
    :maximize      #"resize-pane -Z"
    ;; the launcher: runs a command in a new terminal
    :menu          #(pane-script "menu #{q:client_name} #{q:pane_id}")
-   :toggle-split  #(pane-script "toggle-split #{q:pane_id}")
+   :toggle-split  #(pane-script-wait "toggle-split #{q:pane_id}")
+   :balance       #(pane-script-wait "balance #{q:pane_id}")
    :scratchpad    #(pane-script "scratch toggle #{q:client_name} #{q:session_id}")
    :to-scratchpad #(pane-script "scratch send #{q:pane_id}")
    :focus         #(unless-at-edge $1 (.. "select-pane " (. directions $1 :flag)))
-   ;; swaps with the neighbour and stays on the moved terminal
-   :move          #(unless-at-edge $1 (.. "swap-pane -d -t '" (. directions $1 :neighbour) "'"))
+   ;; Like dwindle's movewindow (work-pane move): towards a single pane that
+   ;; shares its split, the two change places; else the terminal leaves its
+   ;; split and splits the pane past its edge. Focus stays on it; nothing
+   ;; at the edge. A floating one moves a few cells instead.
+   :move          #(.. "if -F '#{pane_floating_flag}'"
+                       " { move-pane " (. directions $1 :flag) " 4 }"
+                       " { " (unless-at-edge $1 (pane-script-wait (.. "move " $1 " #{q:pane_id}"))) " }")
    ;; W: loops over the session's windows; one of them has this number, or
    ;; the workspace is new
    :workspace     #(.. "if -F '#{m:*1*,#{W:#{==:#{window_index}," $1 "}}}'"

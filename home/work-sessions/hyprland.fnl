@@ -24,3 +24,19 @@
 ;; for a local terminal, nor one machine's session for another's.
 (each [_ {: name : class : border} (ipairs data.sessions)]
   (hl.window_rule {: name :match {: class} :border_color border}))
+
+;; A four-finger swipe over a session's window changes its workspace (tmux
+;; window), the way three fingers change Hyprland's: it reaches tmux as
+;; Alt+PageDown / Alt+PageUp (tmux.conf), so it works whichever machine the
+;; session is on. Three fingers stay Hyprland's everywhere; four do nothing
+;; over any other window. Same direction as the workspace swipe: fingers
+;; to the left go to the next workspace.
+(fn session-window? []
+  (let [w (hl.get_active_window)]
+    (and w (= (type w.class) :string) (w.class:match "^work%.session%.") true)))
+
+(each [direction key (pairs {:left "Next" :right "Prior"})]
+  (hl.gesture {:fingers 4
+               : direction
+               :action #(when (session-window?)
+                          (hl.dispatch (hl.dsp.send_shortcut {:mods "ALT" : key})))}))

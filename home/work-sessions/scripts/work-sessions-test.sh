@@ -111,6 +111,63 @@ third=$(tm split-window -P -F '#{pane_id}' -t "$first")
   || fail "the second terminal sent to the scratchpad made another one"
 [[ $(sessions) == 3 ]] || fail "expected two sessions and a scratchpad"
 
+# --- layouts (layout.jq) -----------------------------------------------------------
+
+# a workspace of a fixed size: 121x41
+layout_window() {
+  local w
+  w=$(tm new-window -d -t "$session:" -P -F '#{window_id}')
+  tm resize-window -t "$w" -x 121 -y 41
+  echo "$w"
+}
+first_pane() { tm list-panes -t "$1" -F '#{pane_id}' | head -1; }
+left_of() { tm display-message -p -t "$1" '#{pane_left}'; }
+width_of() { tm display-message -p -t "$1" '#{pane_width}'; }
+
+# move: towards a single pane in its own split, the two change places
+w=$(layout_window)
+a=$(first_pane "$w")
+b=$(tm split-window -h -P -F '#{pane_id}' -t "$a")
+c=$(tm split-window -h -P -F '#{pane_id}' -t "$b")
+tm select-layout -t "$w" even-horizontal
+"$WORK_PANE" move right "$a"
+(($(left_of "$b") < $(left_of "$a") && $(left_of "$a") < $(left_of "$c"))) \
+  || fail "move right in a row didn't swap: a@$(left_of "$a") b@$(left_of "$b") c@$(left_of "$c")"
+
+# move: its middle faces the separator of the two panes past its edge
+w=$(layout_window)
+a=$(first_pane "$w")
+b=$(tm split-window -h -P -F '#{pane_id}' -t "$a")
+tm split-window -v -t "$b" >/dev/null
+tm resize-pane -t "$b" -y 20 # rows 0-19, the separator on row 20: a's middle
+"$WORK_PANE" move right "$a"
+(($(left_of "$a") > 0)) || fail "move right towards a separator stayed put"
+
+# balance with a split of nothing but floating panes
+w=$(layout_window)
+a=$(first_pane "$w")
+b=$(tm split-window -h -l 20 -P -F '#{pane_id}' -t "$a")
+c=$(tm split-window -h -P -F '#{pane_id}' -t "$b")
+d=$(tm split-window -v -P -F '#{pane_id}' -t "$c")
+tm break-pane -W -s "$c"
+tm break-pane -W -s "$d"
+"$WORK_PANE" balance "$a"
+(($(width_of "$a") - $(width_of "$b") <= 1 && $(width_of "$b") - $(width_of "$a") <= 1)) \
+  || fail "balance beside floating panes: $(width_of "$a") and $(width_of "$b")"
+
+# resize: each step from where the drag started, so going back undoes it
+w=$(layout_window)
+a=$(first_pane "$w")
+b=$(tm split-window -h -P -F '#{pane_id}' -t "$a")
+before=$(width_of "$a")
+"$WORK_PANE" resize start "$a" $((before - 3)) 5
+"$WORK_PANE" resize step "$w" $((before - 3 + 7)) 5
+(($(width_of "$a") == before + 7)) || fail "resize step: width $(width_of "$a"), not $((before + 7))"
+"$WORK_PANE" resize step "$w" $((before - 3)) 5
+(($(width_of "$a") == before)) || fail "resize back to the start: width $(width_of "$a"), not $before"
+"$WORK_PANE" resize step "$w" 500 5
+(($(width_of "$b") >= 1)) || fail "resize past the window's edge"
+
 # --- who is looking ---------------------------------------------------------------
 
 # as if run in PANE's terminal

@@ -22,6 +22,8 @@
    {:key "F" :action :maximize}
    {:key "D" :action :menu}
    {:key "T" :action :toggle-split}
+   ;; every tiled window (terminal) of the workspace gets an equal share
+   {:key "E" :action :balance}
    ;; special workspace (scratchpad)
    {:key "S" :action :scratchpad}
    {:key "S" :shift true :action :to-scratchpad}])

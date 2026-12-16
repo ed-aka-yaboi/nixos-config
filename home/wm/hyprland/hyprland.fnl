@@ -107,6 +107,76 @@
 ;;; Keybindings ---------------------------------------------------------------
 ;; See https://wiki.hypr.land/configuring/core/binds/
 
+;; Balance (Super+E): every tiled window of the workspace gets an equal
+;; share, each where it is. Dwindle has no such command, doesn't show its
+;; split tree, and `splitratio` only sets the split that holds the focused
+;; window. So each window in turn is focused and its split nudged: the
+;; windows that move are that split's, the window alone on one side and
+;; the rest on the other, and whether it grew says which side is first.
+;; Then the split gets its exact share. Every split with a window directly
+;; on one side is reached; one with sub-splits on both sides keeps its
+;; ratio. Dwindle works the layout out at once, so the nudges are never
+;; drawn. Not with a window maximised or fullscreen there, as in tmux.
+;; Focus goes back where it was; the pointer never moves (focusing a window
+;; doesn't warp it meanwhile, so follow_mouse has nothing to act on).
+
+(fn tiled-windows [workspace]
+  (icollect [_ w (ipairs (hl.get_windows))]
+    (when (and w.workspace (= w.workspace.id workspace.id) w.mapped (not w.hidden) (not w.floating))
+      w)))
+
+(fn geometry [workspace]
+  (collect [_ w (ipairs (tiled-windows workspace))]
+    w.address [w.at.x w.at.y w.size.x w.size.y]))
+
+(fn moved [before after]
+  (icollect [address [x y w h] (pairs after)]
+    (let [[x0 y0 w0 h0] (or (. before address) [])]
+      (when (not (and (= x x0) (= y y0) (= w w0) (= h h0))) address))))
+
+(fn area [box] (* (. box 3) (. box 4)))
+
+(fn full-screened? [workspace]
+  (accumulate [found false _ w (ipairs (hl.get_windows))]
+    (or found (and w.workspace (= w.workspace.id workspace.id) (not= w.fullscreen nil) (> w.fullscreen 0)))))
+
+(fn focus-window [address]
+  (hl.dispatch (hl.dsp.focus {:window (.. "address:" address)})))
+
+(fn balance-split [workspace address]
+  (focus-window address)
+  (let [before (geometry workspace)]
+    (var nudge 0.2)
+    (hl.dispatch (hl.dsp.layout (.. "splitratio " nudge)))
+    (var after (geometry workspace))
+    ;; at the limit: the other way
+    (when (= 0 (length (moved before after)))
+      (set nudge -0.2)
+      (hl.dispatch (hl.dsp.layout (.. "splitratio " nudge)))
+      (set after (geometry workspace)))
+    (let [count (length (moved before after))
+          grew (> (area (. after address)) (area (. before address)))
+          ;; the ratio is the first side's: it grew with a positive nudge
+          first? (= grew (> nudge 0))]
+      (when (> count 1)
+        (hl.dispatch (hl.dsp.layout (string.format "splitratio %.4f exact"
+                                                   (/ (* 2 (if first? 1 (- count 1))) count))))))))
+
+(fn balance []
+  (let [active (hl.get_active_window)
+        ;; the scratchpad, when it is open and focused
+        workspace (or (and active active.workspace) (hl.get_active_workspace))]
+    (when (and workspace (not (full-screened? workspace)))
+      (let [windows (tiled-windows workspace)
+            warps (hl.get_config "cursor.no_warps")]
+        (when (> (length windows) 1)
+          (hl.config {:cursor {:no_warps true}})
+          ;; whatever happens on the way, the setting comes back
+          (pcall #(each [_ w (ipairs windows)]
+                    (balance-split workspace w.address)))
+          (when active (focus-window active.address))
+          (hl.config {:cursor {:no_warps (or (= warps true) (= warps 1))}}))))))
+
 ;; Window management: the keys come from ../keys.fnl, and this is what each
 ;; of its actions does here. They are bound under mainMod (+ SHIFT).
 (local wm-actions
@@ -117,6 +187,8 @@
    :maximize      #(hl.dsp.window.fullscreen {:mode "maximized"})
    :menu          #(hl.dsp.exec_cmd (app menu))
    :toggle-split  #(hl.dsp.layout "togglesplit") ; dwindle
+   ;; equal shares: a function of this file, see "Balance" above
+   :balance       #balance
    ;; special workspace (scratchpad)
    :scratchpad    #(hl.dsp.workspace.toggle_special "magic")
    :to-scratchpad #(hl.dsp.window.move {:workspace "special:magic"})
