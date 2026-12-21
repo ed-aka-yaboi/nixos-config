@@ -287,6 +287,9 @@
 
 ;; Place each new claude-browser window in the next of 5 cascade slots,
 ;; counted from the agent windows already open (wraps after 5).
+;; The move takes global layout coordinates, so offset from the origin of
+;; workspace 9's monitor. Without that, docked to the external screen the
+;; windows landed on the laptop panel, over whatever workspace it showed.
 (hl.on "window.open"
        (fn [w]
          (when (and w (= w.class "claude-browser"))
@@ -294,7 +297,10 @@
            (each [_ x (ipairs (hl.get_windows))]
              (when (and (= x.class "claude-browser") (not= x.address w.address))
                (set n (+ n 1))))
-           (let [i (% n 5)]
-             (hl.dispatch (hl.dsp.window.move {:x (+ 16 (* i 64))
-                                                :y (+ 48 (* i 36))
+           (let [i (% n 5)
+                 mon (or (and w.workspace w.workspace.monitor) w.monitor)
+                 ox (if mon mon.x 0)
+                 oy (if mon mon.y 0)]
+             (hl.dispatch (hl.dsp.window.move {:x (+ ox 16 (* i 64))
+                                                :y (+ oy 48 (* i 36))
                                                 :window (.. "address:" w.address)}))))))
