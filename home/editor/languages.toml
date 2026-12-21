@@ -100,10 +100,10 @@ auto-format = true
 
 [[language]]
 name = "hcl"
-formatter = { command = 'terraform', args = ["fmt", "-"] }
+formatter = { command = 'tofu', args = ["fmt", "-"] }
 auto-format = true
 
 [[language]]
 name = "tfvars"
-formatter = { command = 'terraform', args = ["fmt", "-"] }
+formatter = { command = 'tofu', args = ["fmt", "-"] }
 auto-format = true

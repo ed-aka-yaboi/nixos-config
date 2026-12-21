@@ -81,6 +81,21 @@ in
       "1.1.1.1"
       "8.8.8.8"
     ];
+    # ssh, on hosts that run sshd: over Tailscale, and from private addresses,
+    # so a machine can be set up over the LAN before Tailscale is logged in.
+    # Not from public ones: machines have a public IPv6 address at home. On a
+    # laptop, "private" is any network it joins; only keys get in there too.
+    firewall = lib.mkIf config.services.openssh.enable {
+      interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+      extraCommands = ''
+        for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+          iptables -A nixos-fw -s "$net" -p tcp --dport 22 -j nixos-fw-accept
+        done
+        for net in fe80::/10 fc00::/7; do
+          ip6tables -A nixos-fw -s "$net" -p tcp --dport 22 -j nixos-fw-accept
+        done
+      '';
+    };
   };
 
   time.timeZone = "Europe/London";
@@ -123,9 +138,12 @@ in
       openFirewall = true;
     };
 
-    # On hosts that run sshd (hosts/*), only keys get in: no passwords, and
-    # root only with a key (prohibit-password is the default).
+    # On hosts that run sshd (hosts/*), only the main user gets in, and only
+    # with a key. Not root: that key has no passphrase, so root logins would
+    # let anything running as the user skip sudo's password.
+    openssh.openFirewall = false; # see networking.firewall above
     openssh.settings = {
+      PermitRootLogin = "no";
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       # ssh -R to a unix socket replaces a stale one (cc-peer-tunnel)
@@ -174,7 +192,10 @@ in
       isNormalUser = true;
       shell = pkgs.bash;
       description = config.my.user;
-      initialPassword = "a"; # change it with `passwd` after installing
+      # No initial password: this repo is public. Set one when installing,
+      # after nixos-install and before the reboot, or sudo and the lock
+      # screen have none to accept:
+      #   nixos-enter --root /mnt -c 'passwd <user>'
       extraGroups = [
         "networkmanager"
         "wheel"
@@ -189,7 +210,6 @@ in
       # because a desktop session or the last ssh connection did.
       linger = true;
     };
-    root.openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
   };
 
   environment.systemPackages = with pkgs; [

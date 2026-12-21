@@ -23,6 +23,8 @@ in
                 type = "filesystem";
                 format = "vfat";
                 mountpoint = "/boot/efi";
+                # root only: it holds systemd-boot's random seed
+                mountOptions = [ "umask=0077" ];
               };
             };
             luks = {

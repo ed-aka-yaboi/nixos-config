@@ -14,7 +14,8 @@
 # for a minute.
 #
 # Remote builds: a host listed in flake.nix's `remoteBuilders` checks its
-# builders every 15s (nix-peer-builders). A builder is used only while it
+# builders every 15s, or every 60s on battery (nix-peer-builders), and at once
+# when the bar's switch is flipped. A builder is used only while it
 # answers over a direct (not relayed) path and less than `busyPercent` of its
 # CPU goes to things other than Nix, i.e. nobody is gaming or compiling on
 # it. Builds run in its nix-daemon (ssh-ng forwards there), so the builds we
@@ -163,7 +164,8 @@ let
 
   # Rewrites /run/nix-peer-builders/machines. A builder becomes usable after
   # two idle checks in a row (so a pause in a game doesn't invite builds)
-  # and unusable at the first check that isn't idle.
+  # and unusable at the first check that isn't idle. One check per run;
+  # nix-peer-builders-loop repeats it.
   nix-peer-builders = pkgs.writeShellApplication {
     name = "nix-peer-builders";
     runtimeInputs = [
@@ -224,6 +226,44 @@ let
         printf '%s\n' "$new" >"$dir/machines.tmp"
         mv "$dir/machines.tmp" "$dir/machines"
       fi
+    '';
+  };
+
+  # The service: a loop rather than a timer, to keep three lines per check out
+  # of the journal.
+  nix-peer-builders-loop = pkgs.writeShellApplication {
+    name = "nix-peer-builders-loop";
+    runtimeInputs = [
+      pkgs.coreutils
+      nix-peer-builders
+    ];
+    text = ''
+      on_battery() {
+        local supply type online battery=1
+        for supply in /sys/class/power_supply/*; do
+          [[ -r $supply/type && -r $supply/online ]] || continue
+          read -r type <"$supply/type"
+          read -r online <"$supply/online"
+          # a desktop has no Mains entry, and no battery to spare either
+          if [[ $type == Mains ]]; then
+            if [[ $online == 1 ]]; then return 1; fi
+            battery=0
+          fi
+        done
+        return "$battery"
+      }
+      switch() { if [[ -e ${offFlag} ]]; then echo off; else echo on; fi; }
+
+      while :; do
+        before=$(switch)
+        nix-peer-builders || echo "the check failed; trying again" >&2
+        interval=15
+        if on_battery; then interval=60; fi
+        for (( waited = 0; waited < interval; waited += 5 )); do
+          sleep 5
+          if [[ $(switch) != "$before" ]]; then break; fi
+        done
+      done
     '';
   };
 
@@ -353,19 +393,13 @@ in
     ++ lib.optional (builders != [ ]) {
       services.nix-peer-builders = {
         description = "Pick the remote builders that are idle";
+        wantedBy = [ "multi-user.target" ];
         serviceConfig = {
-          Type = "oneshot";
-          ExecStart = lib.getExe nix-peer-builders;
+          ExecStart = lib.getExe nix-peer-builders-loop;
+          Restart = "always";
+          RestartSec = 10;
           RuntimeDirectory = "nix-peer-builders";
           RuntimeDirectoryPreserve = true;
-        };
-      };
-      timers.nix-peer-builders = {
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          OnActiveSec = "0";
-          OnUnitActiveSec = "15s";
-          AccuracySec = "1s";
         };
       };
     }

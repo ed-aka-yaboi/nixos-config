@@ -31,7 +31,7 @@
     __GLX_VENDOR_LIBRARY_NAME = "nvidia";
   };
 
-  services.openssh.enable = true;
+  services.openssh.enable = true; # from where: system/configuration.nix
 
   # MEP demo server (mep-api, binds 192.168.1.219:8088): reachable from the
   # home LAN over IPv4 only. IPv6 stays closed; the server doesn't bind it.

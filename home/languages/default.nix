@@ -21,5 +21,6 @@
     prettier
     pyright
     black # helix's Python formatter (editor/languages.toml)
+    opentofu # and its HCL/Terraform one (`tofu fmt`)
   ];
 }

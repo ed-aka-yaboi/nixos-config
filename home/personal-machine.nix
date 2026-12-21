@@ -12,6 +12,8 @@
 
   # rofi isn't installed; stylix would still set its (renamed) font option
   stylix.targets.rofi.enable = false;
+  # nor is river; stylix sets its renamed option too, which warns on every build
+  stylix.targets.river.enable = false;
 
   home = {
     packages = with pkgs; [
