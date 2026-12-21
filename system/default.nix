@@ -10,6 +10,7 @@
     ./home-manager.nix
     ./nix-peers.nix
     ./yubikey.nix
+    ./claude-code
     inputs.stylix.nixosModules.stylix
   ];
 }
