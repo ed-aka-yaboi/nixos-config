@@ -7,11 +7,11 @@
 $bg: $base00;
 $line: $base01; // hairlines, hover
 $dim: $base02; // borders, empty meters
-$muted: $base03; // icons, secondary text
+$muted: $base04; // icons, secondary text (base03 is too faint to read)
 $sub: $base04; // values, slider fills
 $fg: $base05;
 $bright: $base07;
-$red: $base08;
+$red: mix($base08, $base07, 70%); // lightened: base08 is too dark for text here
 $yellow: $base0A;
 $green: $base0B;
 
@@ -133,7 +133,8 @@ button.seg:hover,
 }
 
 // other hosts' caches and builders: muted when off, green while in use
-.peers.off {
+.peers.off,
+.peers.offline {
   color: $muted;
 
   .icon {
@@ -257,6 +258,10 @@ button.seg:hover,
   color: $muted;
 }
 
+.mic-muted .icon {
+  color: $red;
+}
+
 .network {
   &.disconnected,
   &.connecting,
@@ -283,10 +288,15 @@ button.seg:hover,
   }
 
   &.critical {
-    .icon,
-    .value {
+    // only the icon blinks, and never away: the number stays readable
+    .icon {
       color: $red;
       animation: blink 1.2s steps(1) infinite;
+    }
+
+    .value {
+      color: $bright;
+      font-weight: bold;
     }
   }
 }
@@ -296,7 +306,7 @@ button.seg:hover,
     color: $red;
   }
   50% {
-    color: $bg;
+    color: $dim;
   }
   100% {
     color: $red;
@@ -706,6 +716,16 @@ calendar {
   color: $muted;
 }
 
+.pm-warn {
+  color: $yellow;
+  margin-top: 10px;
+
+  &.asking {
+    color: $red;
+    font-weight: bold;
+  }
+}
+
 .pm-actions {
   margin-top: 6px;
 }
@@ -773,6 +793,6 @@ calendar {
 }
 
 .ask-desc {
-  color: $muted;
+  color: $fg;
   font-size: 0.9em;
 }

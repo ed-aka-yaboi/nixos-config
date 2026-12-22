@@ -5,22 +5,30 @@
 #   peers status   one line of JSON for the bar: {available, state, icon,
 #                  text, tooltip}; state is "off", "on" (allowed, nothing
 #                  moving) or "inuse" (a remote build or a download from a
-#                  peer's cache is running right now)
+#                  peer's cache is running right now) or "offline" (allowed,
+#                  but Tailscale sees none of them). text says which: "local
+#                  only", the peers online, or "<peer> offline"
 #   peers toggle   switch it on/off
 
 flag=/var/lib/nix-peer-use/off
 builders=/run/nix-peer-builders
+read -ra peers <<<"${PEERS:-}" # the other hosts, from default.nix
 
 status() {
   if [[ ! -d ${flag%/*} ]]; then
     jq -nc '{available: false, state: "off", icon: "", text: "", tooltip: ""}'
     return
   fi
-  local state tooltip use host procs units building=false downloading=false
+  local state tooltip text online use host procs units building=false downloading=false
   if [[ -e $flag ]]; then
     state=off
+    text="local only"
     tooltip="Off: builds and downloads stay on this machine. Click to allow the other machines."
   else
+    online=$(tailscale status --json 2>/dev/null | jq -r '
+      [.Peer[]? | select(.Online) | .HostName | ascii_downcase]
+      | map(select(IN($ARGS.positional[]))) | join(" ")' --args "${peers[@]}") || online=""
+    text=$online
     # the nix daemon's ssh to a builder (ssh-ng runs nix-daemon --stdio)
     procs=$(pgrep -af 'nix-daemon --stdio' || true)
     if grep -qE '^[0-9]+ ([^ ]*/)?ssh ' <<<"$procs"; then building=true; fi
@@ -33,6 +41,10 @@ status() {
       if [[ $building == true ]]; then tooltip+=" building on another machine"; fi
       if [[ $building == true && $downloading == true ]]; then tooltip+=" and"; fi
       if [[ $downloading == true ]]; then tooltip+=" downloading from another machine's cache"; fi
+    elif [[ -z $online ]]; then
+      state=offline
+      text="${peers[*]} offline"
+      tooltip="On, but Tailscale can't see the other machines: everything is built and downloaded here"
     else
       state=on
       tooltip="On: may use the other machines' caches and builders; nothing moving now"
@@ -45,11 +57,11 @@ status() {
     done
     tooltip+=$'\n'"Click to turn off, e.g. on a metered connection."
   fi
-  jq -nc --arg state "$state" --arg tooltip "$tooltip" '{
+  jq -nc --arg state "$state" --arg tooltip "$tooltip" --arg text "$text" '{
       available: true,
       state: $state,
       icon: (if $state == "off" then "󰒎" else "󰒍" end),
-      text: ({off: "off", on: "on", inuse: "in use"}[$state]),
+      text: $text,
       tooltip: $tooltip
     }'
 }

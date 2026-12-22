@@ -5,7 +5,8 @@
 #   popup keep                 pointer is over a dropdown: cancel a pending close
 #   popup leave                pointer left a module or dropdown: close after a
 #                              grace period (unless it came back)
-#   popup open NAME MONITOR    click on a module: open now
+#   popup open NAME MONITOR    click on a module: open now, or close it if it
+#                              has been open for a moment
 #   popup close                close everything
 #
 # Every hover/keep/leave bumps a counter; a delayed open/close only happens if
@@ -20,6 +21,7 @@ mkdir -p "$state"
 
 dwell=0.1 # hover this long before a dropdown opens
 grace=0.8 # leave for this long before it closes
+settle=700 # ms: a click this soon after hovering opened it doesn't close it
 
 # DROPDOWN_WIDTH (name -> px) comes from eww/default.nix, which also gives the
 # yuck its widths, so the centring below always matches what eww draws.
@@ -80,6 +82,21 @@ close_all() {
   close_ids "${ids[@]}"
 }
 
+now_ms() { echo $((${EPOCHREALTIME//[!0-9]/} / 1000)); }
+
+# A half-filled Wi-Fi form keeps the dropdown until it's submitted or cancelled.
+form_open() {
+  [[ $(eww get wifi_form 2>/dev/null | jq -r '.ssid // ""') != "" ]]
+}
+
+# Is NAME open on MONITOR, and has it been for longer than a click takes?
+settled() { # NAME MONITOR
+  local -a ids
+  mapfile -t ids < <(open_popups)
+  [[ " ${ids[*]} " == *" $1 "* && $(cat "$state/open" 2>/dev/null) == "$1 $2" ]] || return 1
+  (($(now_ms) - $(cat "$state/opened-at" 2>/dev/null || echo 0) > settle))
+}
+
 # Open NAME on MONITOR, centred under the pointer and kept on screen,
 # replacing whatever dropdown is open.
 open_at_pointer() { # NAME MONITOR
@@ -103,6 +120,7 @@ open_at_pointer() { # NAME MONITOR
   reset_state
   eww --no-daemonize open "$name" --arg monitor="$monitor" --arg x="${x}px"
   echo "$name $monitor" >"$state/open"
+  now_ms >"$state/opened-at"
   if [[ $name == wifi-menu ]]; then
     wifi-menu scan auto
   fi
@@ -127,9 +145,7 @@ case ${1:-} in
       sleep "$grace"
       [[ $(current_token) == "$t" ]] || exit 0
       mapfile -t ids < <(open_popups)
-      # a half-filled Wi-Fi form stays until it's submitted or cancelled
-      if [[ " ${ids[*]} " == *" wifi-menu "* &&
-        $(eww get wifi_form 2>/dev/null | jq -r '.ssid // ""') != "" ]]; then
+      if [[ " ${ids[*]} " == *" wifi-menu "* ]] && form_open; then
         exit 0
       fi
       close_ids "${ids[@]}"
@@ -138,7 +154,11 @@ case ${1:-} in
   open)
     valid "${2:-}" "${3:-}"
     bump >/dev/null
-    open_at_pointer "$2" "$3"
+    if settled "$2" "$3"; then
+      if [[ $2 != wifi-menu ]] || ! form_open; then close_all; fi
+    else
+      open_at_pointer "$2" "$3"
+    fi
     ;;
   close) close_all ;;
   *)

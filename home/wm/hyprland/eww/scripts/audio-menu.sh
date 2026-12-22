@@ -6,7 +6,7 @@
 #                            sinks    {current, list: [{id, name, description,
 #                                     card, icon, available, default}]}
 #                            sources  the same, for microphones
-#                            mic      {volume, muted, icon} of the default mic
+#                            mic      {available, volume, muted, icon} of the default mic
 #                            apps     [{id, name, icon}]
 #                            levels   {"<app id>": {volume, muted, media}}
 #   audio-menu sink ID       make sink ID the default output and move every
@@ -84,7 +84,7 @@ mic() {
   # wpctl exits 0 even without a usable default source (see volume.sh)
   out=$(LC_ALL=C wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null) || true
   if [[ ! $out =~ $re ]]; then
-    printf '{"volume":0,"muted":true,"icon":"󰍭"}\n'
+    printf '{"available":false,"volume":0,"muted":true,"icon":"󰍭"}\n'
     return
   fi
   pct=$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))
@@ -92,7 +92,7 @@ mic() {
     muted=true
     icon=󰍭
   fi
-  printf '{"volume":%d,"muted":%s,"icon":"%s"}\n' "$pct" "$muted" "$icon"
+  printf '{"available":true,"volume":%d,"muted":%s,"icon":"%s"}\n' "$pct" "$muted" "$icon"
 }
 
 apps() {

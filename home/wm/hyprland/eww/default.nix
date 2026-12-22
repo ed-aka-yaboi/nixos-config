@@ -78,13 +78,19 @@ let
       pkgs.coreutils
     ];
     battery = script "battery" [ pkgs.jq ];
-    peers = script "peers" [
-      pkgs.jq
-      pkgs.coreutils
-      pkgs.gnugrep
-      pkgs.procps
-      pkgs.systemd
-    ];
+    peers = pkgs.writeShellApplication {
+      name = "peers";
+      runtimeInputs = [
+        pkgs.jq
+        pkgs.coreutils
+        pkgs.gnugrep
+        pkgs.procps
+        pkgs.systemd
+        pkgs.tailscale
+      ];
+      runtimeEnv.PEERS = lib.concatStringsSep " " (lib.remove osConfig.networking.hostName hosts);
+      text = builtins.readFile ./scripts/peers.sh;
+    };
     network = script "network" [
       pkgs.networkmanager
       pkgs.jq
@@ -207,6 +213,7 @@ let
       pkgs.coreutils
     ];
     powermenu = script "powermenu" [
+      claude-progress # is anything running?
       eww
       hyprland
       pkgs.jq
@@ -328,6 +335,7 @@ in
       scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
       scripts.claude-ask-hook
       scripts.claude-progress # long-running work as progress bars on the masters' bars
+      scripts.brightness # the brightness keys (hyprland.fnl)
       scripts.powermenu # Super+Escape (hyprland.fnl)
       scripts.monmenu # Super+M (hyprland.fnl)
     ];

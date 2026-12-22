@@ -35,9 +35,9 @@
   :initial "{\"available\":false,\"capacity\":0,\"state\":\"\",\"icon\":\"\",\"tooltip\":\"\"}"
   "@battery@")
 
-(defpoll network :interval "5s"
+(deflisten network
   :initial "{\"state\":\"disconnected\",\"icon\":\"󰤮\",\"text\":\"\",\"tooltip\":\"\"}"
-  "@network@")
+  "@network@ listen")
 
 (defpoll bluetooth :interval "5s"
   :initial "{\"available\":false,\"state\":\"\",\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
@@ -95,7 +95,7 @@
 (defvar audio_show_inputs false)
 (deflisten audio_sinks :initial "{\"current\":\"\",\"list\":[]}" "@audio-menu@ watch sinks")
 (deflisten audio_sources :initial "{\"current\":\"\",\"list\":[]}" "@audio-menu@ watch sources")
-(deflisten audio_mic :initial "{\"volume\":0,\"muted\":false,\"icon\":\"󰍬\"}" "@audio-menu@ watch mic")
+(deflisten audio_mic :initial "{\"available\":false,\"volume\":0,\"muted\":false,\"icon\":\"󰍬\"}" "@audio-menu@ watch mic")
 (deflisten audio_apps :initial "[]" "@audio-menu@ watch apps")
 (deflisten audio_levels :initial "{}" "@audio-menu@ watch levels")
 
@@ -204,6 +204,8 @@
 ;; tile is ever highlighted. The tile order here is the order in `powermenu`.
 (defpoll pm_uptime :interval "60s" "@powermenu@ uptime")
 (defvar pm_selected 0)
+(defvar pm_tasks 0)    ; AI tasks running here when the menu opened
+(defvar pm_confirm "") ; reboot | poweroff: pressed once, waiting for the second
 
 (defwindow powermenu [monitor]
   :monitor monitor
@@ -228,11 +230,15 @@
           (pm-tile :index 3 :action "hibernate" :icon "󰋊" :label "[h]ibernate")
           (pm-tile :index 4 :action "logout" :icon "󰍃" :label "log [o]ut")
           (pm-tile :index 5 :action "reboot" :icon "󰜉" :label "[r]eboot" :tone "danger")
-          (pm-tile :index 6 :action "poweroff" :icon "󰐥" :label "[s]hutdown" :tone "danger"))))))
+          (pm-tile :index 6 :action "poweroff" :icon "󰐥" :label "[s]hutdown" :tone "danger"))
+        (revealer :reveal {pm_tasks > 0} :transition "slidedown" :duration "0ms"
+          (label :class "pm-warn ${pm_confirm != '' ? 'asking' : ''}" :xalign 0
+                 :text "${pm_tasks} AI task${pm_tasks == 1 ? '' : 's'} running here${pm_confirm == 'reboot' ? ': press again to reboot anyway' : pm_confirm == 'poweroff' ? ': press again to shut down anyway' : ''}"))))))
 
 (defwidget pm-tile [index action icon label ?tone]
   (eventbox :onhover "@eww@ update pm_selected=${index}"
     (button :class "pm-tile ${tone} ${pm_selected == index ? 'selected' : ''}"
+            :timeout "3s"
             :onclick "@powermenu@ ${action}"
       (box :orientation "v" :space-evenly false :spacing 2
         (label :class "pm-icon" :text icon)
@@ -282,6 +288,7 @@
       (ai-progress :monitor monitor)
       (claude-usage :monitor monitor)
       (volume-control :monitor monitor)
+      (mic-muted)
       (brightness-control :monitor monitor)
       (idle-toggle :monitor monitor)
       (peers-toggle)
@@ -333,8 +340,9 @@
                  :text {idle_inhibit.short}))))))
 
 ;; Click to stop or allow remote builds and downloads from the other hosts'
-;; caches, e.g. on a phone hotspot. Three states: off (muted), on (plain), in
-;; use (green: a remote build or a cache download is running now). The
+;; caches, e.g. on a phone hotspot. It names the hosts online: plain, or green
+;; while a remote build or a cache download is running. Muted: "local only"
+;; (switched off) or "<host> offline". The
 ;; tooltip says what each builder is doing.
 (defwidget peers-toggle []
   (revealer :reveal {peers.available} :transition "slideleft" :duration "0ms"
@@ -376,6 +384,14 @@
       (box :space-evenly false :spacing 6
         (label :class "icon" :text {volume.icon})
         (label :class "value" :text {volume.muted ? "mute" : "${volume.volume}%"})))))
+
+;; Only while the default microphone is muted; click to unmute.
+(defwidget mic-muted []
+  (revealer :reveal {audio_mic.available && audio_mic.muted} :transition "slideleft" :duration "0ms"
+    (button :class "seg mic-muted" :timeout "3s"
+            :tooltip "microphone muted · click to unmute"
+            :onclick "@audio-menu@ mic-mute"
+      (label :class "icon" :text {audio_mic.icon}))))
 
 (defwidget brightness-control [monitor]
   (revealer :reveal {brightness.available} :transition "slideleft" :duration "0ms"

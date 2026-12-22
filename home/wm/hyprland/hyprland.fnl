@@ -253,10 +253,11 @@
 
 (hl.bind "XF86AudioRaiseVolume"  (hl.dsp.exec_cmd "pamixer --increase 10")    locked-repeating)
 (hl.bind "XF86AudioLowerVolume"  (hl.dsp.exec_cmd "pamixer --decrease 10")    locked-repeating)
-(hl.bind "XF86MonBrightnessUp"   (hl.dsp.exec_cmd "brightnessctl set +10%")   locked-repeating)
-(hl.bind "XF86MonBrightnessDown" (hl.dsp.exec_cmd "brightnessctl set 10%-")   locked-repeating)
+(hl.bind "XF86MonBrightnessUp"   (hl.dsp.exec_cmd "brightness up 10")         locked-repeating)
+(hl.bind "XF86MonBrightnessDown" (hl.dsp.exec_cmd "brightness down 10")       locked-repeating) ; stops at 1%
 
 (hl.bind "XF86AudioMute" (hl.dsp.exec_cmd "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle") locked)
+(hl.bind "XF86AudioMicMute" (hl.dsp.exec_cmd "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle") locked)
 (hl.bind "XF86AudioPlay" (hl.dsp.exec_cmd "playerctl play-pause") locked) ; the stupid key is called play, but it toggles
 (hl.bind "XF86AudioNext" (hl.dsp.exec_cmd "playerctl next")       locked)
 (hl.bind "XF86AudioPrev" (hl.dsp.exec_cmd "playerctl previous")   locked)

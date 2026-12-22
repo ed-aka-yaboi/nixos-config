@@ -33,12 +33,14 @@
 
   services.openssh.enable = true; # from where: system/configuration.nix
 
-  # MEP demo server (mep-api, binds 192.168.1.219:8088): reachable from the
-  # home LAN over IPv4 only. IPv6 stays closed; the server doesn't bind it.
+  # Ports 8088-8099 are for demos on the home LAN: a server that takes a free
+  # one, on 0.0.0.0 or this machine's LAN address, needs no change here. The
+  # whole LAN can reach it, so anything private needs its own login. IPv4 only;
+  # IPv6 stays closed. In use: 8088 mep-api, 8090 the Vynnset dashboard.
   networking.firewall.extraCommands = ''
-    iptables -A nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088 -j nixos-fw-accept
+    iptables -A nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088:8099 -j nixos-fw-accept
   '';
   networking.firewall.extraStopCommands = ''
-    iptables -D nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088 -j nixos-fw-accept || true
+    iptables -D nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088:8099 -j nixos-fw-accept || true
   '';
 }

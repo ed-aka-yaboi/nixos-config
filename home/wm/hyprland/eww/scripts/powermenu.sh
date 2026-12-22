@@ -8,6 +8,9 @@
 #   powermenu close      close it
 #   powermenu ACTION     close it, then lock|screenoff|suspend|hibernate|logout|
 #                        reboot|poweroff
+#                        While AI tasks (claude-progress) run on this
+#                        machine, the menu says so, and reboot and poweroff
+#                        picked in it want a second press.
 #   powermenu move N     move the selection N tiles (wraps around)
 #   powermenu activate   run the selected tile's action
 #   powermenu uptime     "up 3h 12m", for the menu header
@@ -30,9 +33,13 @@ close() {
 }
 
 open() {
-  local monitor
+  local monitor tasks
+  tasks=$(timeout 2 claude-progress list 2>/dev/null \
+    | jq 'map(select(.state == "running")) | length' 2>/dev/null) || tasks=0
+  [[ $tasks =~ ^[0-9]+$ ]] || tasks=0
   monitor=$(hyprctl -j monitors | jq -r 'first(.[] | select(.focused)) | .name')
-  eww update pm_selected=0 # start on lock, the harmless one
+  # start on lock, the harmless one
+  eww update pm_selected=0 pm_confirm="" pm_tasks="$tasks"
   eww --no-daemonize open powermenu --arg monitor="$monitor" >/dev/null
   submap powermenu
 }
@@ -46,7 +53,20 @@ selected() {
 
 move() { # N
   local n=${#actions[@]}
-  eww update pm_selected=$(((($(selected) + $1) % n + n) % n))
+  eww update pm_confirm="" pm_selected=$(((($(selected) + $1) % n + n) % n))
+}
+
+# May ACTION run now? Not at the first press in the menu while AI tasks run
+# here: that only selects the tile and asks for another.
+confirmed() { # ACTION
+  local tasks i
+  is_open || return 0 # typed as a command, not picked in the menu
+  tasks=$(eww get pm_tasks)
+  if [[ ! $tasks =~ ^[1-9][0-9]*$ || $(eww get pm_confirm) == "$1" ]]; then return 0; fi
+  for i in "${!actions[@]}"; do
+    if [[ ${actions[i]} == "$1" ]]; then eww update pm_confirm="$1" pm_selected="$i"; fi
+  done
+  return 1
 }
 
 # Only the screens go dark: nothing is suspended or locked, so everything keeps
@@ -63,6 +83,9 @@ screen_off() {
 }
 
 run() { # ACTION
+  case $1 in
+    reboot | poweroff) confirmed "$1" || return 0 ;;
+  esac
   # close first, so the menu isn't what the lock screen or resume shows
   close
   case $1 in

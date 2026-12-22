@@ -3,7 +3,8 @@
 #   brightness listen     print {available, percent, icon} as JSON, then a new
 #                         line on every change
 #   brightness set N      set the backlight to N% (1-100, never fully off)
-#   brightness up|down    change it by 5% (eww's onscroll passes up/down)
+#   brightness up|down [N]  change it by N%, 5 by default (eww's onscroll
+#                         passes up/down, the brightness keys N)
 #
 # Backlight writes don't raise uevents, so `listen` polls sysfs (cheap: two
 # reads per tick, no forks besides sleep).
@@ -70,6 +71,11 @@ if [[ $cmd != listen && -z $dev ]]; then
   exit 1
 fi
 
+step=${2:-5} # for up and down
+case $cmd in
+  up | down) [[ $step =~ ^[0-9]+$ ]] || { echo "usage: brightness up|down [N]" >&2; exit 2; } ;;
+esac
+
 case $cmd in
   listen) listen ;;
   set)
@@ -80,11 +86,11 @@ case $cmd in
     ;;
   up)
     throttle 80 brightness
-    set_percent $(($(percent) + 5))
+    set_percent $(($(percent) + step))
     ;;
   down)
     throttle 80 brightness
-    set_percent $(($(percent) - 5))
+    set_percent $(($(percent) - step))
     ;;
-  *) echo "usage: brightness listen|set N|up|down" >&2; exit 2 ;;
+  *) echo "usage: brightness listen|set N|up [N]|down [N]" >&2; exit 2 ;;
 esac
