@@ -5,12 +5,16 @@
   imports = [
     ../options.nix
     inputs.disko.nixosModules.disko
-    ./diskoTemplate.nix
+    ./disko.nix
     ./configuration.nix
     ./home-manager.nix
     ./nix-peers.nix
     ./yubikey.nix
     ./claude-code
+    ./wm/hyprland
+    ./virtualisation.nix
+    ./styling
+    ./boot-splash
     inputs.stylix.nixosModules.stylix
   ];
 }

@@ -92,7 +92,7 @@
           ./options.nix
           ./system/styling
         ];
-        # what system/home-manager.nix passes as extraSpecialArgs
+        # the one of system/home-manager.nix's extraSpecialArgs that these modules use
         _module.args = { inherit inputs; };
       };
 
@@ -118,7 +118,7 @@
                 "nix-command"
                 "flakes"
               ];
-              users.users.root.openssh.authorizedKeys.keys = [ (import ./system/sshPub.nix) ];
+              users.users.root.openssh.authorizedKeys.keys = [ (import ./system/ssh-pub.nix) ];
             }
           ];
         };

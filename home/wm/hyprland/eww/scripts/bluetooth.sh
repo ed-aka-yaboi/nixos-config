@@ -1,6 +1,6 @@
 # Bluetooth for the eww bar.
 #
-#   bluetooth status    one line of JSON: {available, state, icon, text, tooltip}
+#   bluetooth status    one line of JSON: {available, state, icon, text}
 #                       state is one of off | on | connected
 #   bluetooth toggle    power the adapter on/off, then refresh the bar
 
@@ -8,34 +8,28 @@ status() {
   local show
   show=$(bluetoothctl show 2>/dev/null || true)
   if [[ $show != *Controller* ]]; then
-    jq -nc '{available: false, state: "", icon: "", text: "", tooltip: ""}'
+    jq -nc '{available: false, state: "", icon: "", text: ""}'
     return
   fi
   if [[ $show != *"Powered: yes"* ]]; then
-    jq -nc '{available: true, state: "off", icon: "󰂲", text: "",
-             tooltip: "Bluetooth off\nRight-click to turn on"}'
+    jq -nc '{available: true, state: "off", icon: "󰂲", text: ""}'
     return
   fi
 
-  local names=() lines=() mac name battery
+  local names=() mac name
   while read -r _ mac name; do
     [[ -n $mac ]] || continue
-    battery=$(bluetoothctl info "$mac" | sed -n 's/.*Battery Percentage:.*(\([0-9]*\)).*/\1/p' || true)
     names+=("$name")
-    lines+=("$name${battery:+ · $battery%}")
   done < <(bluetoothctl devices Connected)
 
   if ((${#names[@]} == 0)); then
-    jq -nc '{available: true, state: "on", icon: "󰂯", text: "",
-             tooltip: "Bluetooth on · nothing connected\nRight-click to turn off"}'
+    jq -nc '{available: true, state: "on", icon: "󰂯", text: ""}'
     return
   fi
 
   local text=${names[0]}
   ((${#names[@]} > 1)) && text+=" +$((${#names[@]} - 1))"
-  printf '%s\n' "${lines[@]}" | jq -Rsc --arg text "$text" '
-    {available: true, state: "connected", icon: "󰂱", $text,
-     tooltip: ("Connected:\n" + (rtrimstr("\n") | split("\n") | map("  " + .) | join("\n")))}'
+  jq -nc --arg text "$text" '{available: true, state: "connected", icon: "󰂱", $text}'
 }
 
 toggle() {

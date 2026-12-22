@@ -10,10 +10,10 @@
 #   flake message each other, over Tailscale ssh. A timer reruns it every
 #   minute, so links come back after sleep, travel or a dropped connection,
 #   and new sessions get linked.
-# - settings.json gets an allow rule and an auto-mode rule for that, merged
-#   in (Claude Code writes the file itself, so it isn't managed).
+# - settings.json gets an allow rule and an auto-mode rule for that, and keeps
+#   session transcripts instead of deleting them after 30 days; merged in
+#   (see claude/merge-settings.nix).
 {
-  config,
   lib,
   pkgs,
   hosts,
@@ -409,8 +409,10 @@ let
     '';
   };
 
-  # Merged into settings.json: the allow rule, an auto-mode rule saying the
-  # same, and the hand-written stopgap rules this replaces, removed.
+  mergeClaudeSettings = import ./claude/merge-settings.nix { inherit lib pkgs; };
+
+  # Merged into settings.json: the allow rule, and an auto-mode rule saying
+  # the same.
   allowRules = lib.concatMap (h: [
     "Bash(cc-peer-tunnel ${h})"
     "Bash(cc-peer-tunnel ts.${h})"
@@ -418,10 +420,6 @@ let
   autoModeRule = "Running cc-peer-tunnel, and the SSH tunnels it opens between ${
     lib.concatMapStringsSep " and " (h: "ts.${h}") hosts
   } for Claude Code peer messaging (including copying a session's ~/.claude/sessions/<pid>.json entry and key between them), is approved by the user. Only these hosts on the user's tailnet are covered.";
-  stopgapRules = lib.concatMap (h: [
-    "Bash(ssh -fN -o ExitOnForwardFailure=yes -L /run/user/1000/cc-socks/tt-*.sock:/run/user/1000/cc-socks/*.sock ts.${h})"
-    "Bash(scp -q \"ts.${h}:.claude/sessions/*\" /home/sigkill/.claude/sessions/)"
-  ]) hosts;
 in
 {
   home.packages = [
@@ -471,73 +469,28 @@ in
     ]
   );
 
-  # The hand-made launcher this replaces: a symlink in ~/.npm-global/bin,
-  # which comes first on PATH, would shadow the wrapper. Old files are kept
-  # as *.pre-nix.
-  home.activation.claudeRetireOldLauncher = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    old=$HOME/.claude/prompts/claude-launch
-    link=${config.home.homeDirectory}/.npm-global/bin/claude
-    if [[ -L $link && $(readlink "$link") == "$old" ]]; then
-      run rm "$link"
-    fi
-    for f in "$old" "$HOME/.claude/prompts/main.md"; do
-      if [[ -f $f && ! -L $f && ! -e $f.pre-nix ]]; then
-        run mv "$f" "$f.pre-nix"
-      fi
-    done
-  '';
+  # Keep session transcripts. Claude Code deletes them after 30 days by
+  # default, and they are the raw traces Tender's usage evidence is built from.
+  home.activation.claudeKeepTranscripts = mergeClaudeSettings {
+    filter = ".cleanupPeriodDays = 36500";
+    what = "setting cleanupPeriodDays";
+  };
 
-  # Keep session transcripts. Claude Code deletes them after 30 days by default, and they are the
-  # raw traces Tender's usage evidence is built from.
-  home.activation.claudeKeepTranscripts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    settings="$HOME/.claude/settings.json"
-    jq() { ${lib.getExe pkgs.jq} "$@"; }
-    run mkdir -p "$HOME/.claude"
-    if [[ ! -e $settings ]]; then
-      run sh -c 'echo "{}" > "$1"' _ "$settings"
-    fi
-    if merged=$(jq '.cleanupPeriodDays = 36500' "$settings" 2>/dev/null); then
-      if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
-        tmp=$(mktemp "$settings.XXXXXX")
-        printf '%s\n' "$merged" >"$tmp"
-        chmod --reference="$settings" "$tmp"
-        run mv "$tmp" "$settings"
-        rm -f "$tmp" # only still there in dry-run mode
-      fi
-    else
-      warnEcho "$settings isn't valid JSON; not setting cleanupPeriodDays"
-    fi
-  '';
-
-  home.activation.claudePeerTunnel = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    settings="$HOME/.claude/settings.json"
-    jq() { ${lib.getExe pkgs.jq} "$@"; }
-    run mkdir -p "$HOME/.claude"
-    if [[ ! -e $settings ]]; then
-      run sh -c 'echo "{}" > "$1"' _ "$settings"
-    fi
-    if merged=$(jq \
-        --argjson allow ${lib.escapeShellArg (builtins.toJSON allowRules)} \
-        --argjson stopgap ${lib.escapeShellArg (builtins.toJSON stopgapRules)} \
-        --arg rule ${lib.escapeShellArg autoModeRule} '
-          .permissions.allow = (
-              [(.permissions.allow // [])[] | select(startswith("Bash(cc-peer-tunnel") | not)]
-              - $stopgap + $allow)
-          | .autoMode.allow = (
-              (.autoMode.allow // ["$defaults"])
-              | map(select(startswith("Running cc-peer-tunnel") | not))
-              | if index("$defaults") == null then ["$defaults"] + . else . end
-              | . + [$rule])' \
-        "$settings" 2>/dev/null); then
-      if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
-        tmp=$(mktemp "$settings.XXXXXX")
-        printf '%s\n' "$merged" >"$tmp"
-        chmod --reference="$settings" "$tmp"
-        run mv "$tmp" "$settings"
-        rm -f "$tmp" # only still there in dry-run mode
-      fi
-    else
-      warnEcho "$settings isn't valid JSON; not adding the cc-peer-tunnel rules"
-    fi
-  '';
+  home.activation.claudePeerTunnel = mergeClaudeSettings {
+    args = {
+      allow = allowRules;
+      rule = autoModeRule;
+    };
+    filter = ''
+      .permissions.allow = (
+          [(.permissions.allow // [])[] | select(startswith("Bash(cc-peer-tunnel") | not)]
+          + $allow)
+      | .autoMode.allow = (
+          (.autoMode.allow // ["$defaults"])
+          | map(select(startswith("Running cc-peer-tunnel") | not))
+          | if index("$defaults") == null then ["$defaults"] + . else . end
+          | . + [$rule])
+    '';
+    what = "adding the cc-peer-tunnel rules";
+  };
 }

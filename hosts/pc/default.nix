@@ -1,5 +1,5 @@
 # Desktop: AMD CPU, nvidia GPU.
-{ config, inputs, ... }:
+{ inputs, ... }:
 {
   imports = with inputs.nixos-hardware.nixosModules; [
     common-gpu-nvidia-nonprime # a desktop: no iGPU to offload from
@@ -18,9 +18,7 @@
 
   hardware.nvidia = {
     open = false;
-    modesetting.enable = true;
     powerManagement.enable = true;
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
   };
   boot.kernelModules = [ "nvidia_drm" ];
 
@@ -39,8 +37,5 @@
   # IPv6 stays closed. In use: 8088 mep-api, 8090 the Vynnset dashboard.
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088:8099 -j nixos-fw-accept
-  '';
-  networking.firewall.extraStopCommands = ''
-    iptables -D nixos-fw -i enp5s0 -s 192.168.1.0/24 -p tcp --dport 8088:8099 -j nixos-fw-accept || true
   '';
 }

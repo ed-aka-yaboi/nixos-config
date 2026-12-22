@@ -5,9 +5,12 @@
   ...
 }:
 
+let
+  mergeClaudeSettings = import ./claude/merge-settings.nix { inherit lib pkgs; };
+in
 {
   imports = [
-    ./starship_settings.nix
+    ./starship.nix
     ./ghostty.nix
     ./editor
     ./languages
@@ -53,16 +56,11 @@
         "incremental-search" = "true";
       };
     };
-    command-not-found.enable = false;
     # database comes prebuilt from the nix-index-database flake input
     nix-index = {
       enable = true;
-      enableBashIntegration = true;
     };
     nix-index-database.comma.enable = true; # `,` wrapped with that database
-    starship = {
-      enable = true;
-    };
     git = {
       enable = true;
       lfs.enable = true;
@@ -94,19 +92,16 @@
     };
     fzf = {
       enable = true;
-      enableBashIntegration = true;
       tmux.enableShellIntegration = true;
     };
     eza = {
       enable = true;
-      enableBashIntegration = true;
       icons = "auto";
       git = true;
     };
     bash = {
       enable = true;
       shellAliases = {
-        bm = "bashmount";
         mv = "mv -i";
         lg = "lazygit";
         e = "$EDITOR";
@@ -159,40 +154,19 @@
     };
   };
 
-  # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
-  # there), so merge the attribution keys in rather than managing the file.
-  # Empty strings drop the Co-Authored-By trailer from commits and the
-  # "Generated with Claude Code" line from PR bodies; sessionUrl = false
-  # leaves out the session link. Other attribution keys are left as they are.
-  home.activation.claudeAttribution = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    settings="$HOME/.claude/settings.json"
-    attribution=${
-      lib.escapeShellArg (
-        builtins.toJSON {
-          commit = "";
-          pr = "";
-          sessionUrl = false;
-        }
-      )
-    }
-    jq() { ${lib.getExe pkgs.jq} "$@"; }
-    run mkdir -p "$HOME/.claude"
-    if [[ ! -e $settings ]]; then
-      run sh -c 'echo "{}" > "$1"' _ "$settings"
-    fi
-    if merged=$(jq --argjson a "$attribution" '.attribution = ((.attribution // {}) + $a)' \
-        "$settings" 2>/dev/null); then
-      if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
-        tmp=$(mktemp "$settings.XXXXXX")
-        printf '%s\n' "$merged" >"$tmp"
-        chmod --reference="$settings" "$tmp"
-        run mv "$tmp" "$settings"
-        rm -f "$tmp" # only still there in dry-run mode
-      fi
-    else
-      warnEcho "$settings isn't valid JSON; not turning off Claude Code's attribution"
-    fi
-  '';
+  # Turn off Claude Code's attribution: empty strings drop the Co-Authored-By
+  # trailer from commits and the "Generated with Claude Code" line from PR
+  # bodies; sessionUrl = false leaves out the session link. Other attribution
+  # keys are left as they are.
+  home.activation.claudeAttribution = mergeClaudeSettings {
+    args.a = {
+      commit = "";
+      pr = "";
+      sessionUrl = false;
+    };
+    filter = ".attribution = ((.attribution // {}) + $a)";
+    what = "turning off Claude Code's attribution";
+  };
 
   services.gpg-agent = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     enable = true;

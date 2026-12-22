@@ -4,7 +4,7 @@
 # across reboots, 6h by default.
 #
 #   idle status    one line of JSON for the bar: {active, halves, timeout,
-#                  remaining, short, icon, tooltip}
+#                  remaining, short, icon}
 #   idle toggle    switch it on/off
 #   idle set N     set the timeout to N half-hours (2-48); if it's on, the
 #                  countdown restarts from now
@@ -65,11 +65,7 @@ status() {
         # a pie that empties as the time runs out; a dim cup when off
         icon: (if $active
                then ["󰪞", "󰪟", "󰪠", "󰪡", "󰪢", "󰪣", "󰪤", "󰪥"][[[($left / $total * 8 | ceil), 1] | max, 8] | min - 1]
-               else "󰛊" end),
-        tooltip: ((if $active
-                   then "Idle inhibited: no dimming, locking or suspend\nTurns off in \($left | hm) · click to turn off now"
-                   else "Idle inhibitor off\nClick to keep the screen awake for \($timeout)" end)
-                  + "\nHover to change how long it stays on")
+               else "󰛊" end)
       }'
 }
 

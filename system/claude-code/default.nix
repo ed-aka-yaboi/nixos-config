@@ -5,7 +5,7 @@
 { lib, ... }:
 {
   nixpkgs.overlays = [
-    (final: prev: {
+    (_final: prev: {
       claude-code =
         let
           manifest = lib.importJSON ./manifest.zst.json;

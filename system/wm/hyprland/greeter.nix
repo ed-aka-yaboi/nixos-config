@@ -38,10 +38,7 @@ in
         user = config.my.user;
         command = sessionCommand;
       };
-      default_session = {
-        command = tuigreetCommand;
-        user = "greeter";
-      };
+      default_session.command = tuigreetCommand;
     };
   };
 }

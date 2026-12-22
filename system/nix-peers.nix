@@ -112,7 +112,6 @@ let
       done
     '';
   };
-  tsPing = ''ts-ping "$host"'';
 
   # ts-nc HOST PORT: a byte stream to HOST:PORT over Tailscale, for ssh's
   # ProxyCommand. HOST may carry the "ts." prefix. Fails at once when HOST
@@ -126,7 +125,7 @@ let
     text = ''
       host=''${1#ts.}
       port=$2
-      if ! ${tsPing} >/dev/null 2>&1; then
+      if ! ts-ping "$host" >/dev/null 2>&1; then
         echo "ts-nc: $host is not answering over Tailscale" >&2
         exit 1
       fi
@@ -147,7 +146,7 @@ let
       port=$2
       if [[ -e ${offFlag} ]]; then
         echo "peers are turned off here (${offFlag}); skipping $host's cache" >&2
-      elif ${tsPing} >/dev/null 2>&1; then
+      elif ts-ping "$host" >/dev/null 2>&1; then
         exec tailscale nc "$host" "$port"
       else
         echo "$host is not answering over Tailscale; skipping its cache" >&2
@@ -213,7 +212,6 @@ let
     name = "nix-peer-builders";
     runtimeInputs = [
       pkgs.coreutils
-      pkgs.tailscale
       ts-nc
       ts-ping
     ];
@@ -230,7 +228,7 @@ let
 
         if [[ -e ${offFlag} ]]; then
           state="turned off here"
-        elif ! ping=$(${tsPing} 2>&1); then
+        elif ! ping=$(ts-ping "$host" 2>&1); then
           state="not answering"
         elif [[ $ping == *"via DERP("* || $ping == *"via peer-relay("* ]]; then
           state="relayed, not direct"
@@ -374,7 +372,7 @@ in
             ExecStart = lib.getExe nix-peer-metered;
             User = config.my.user; # who owns the switch
             RuntimeDirectory = "nix-peer-metered";
-            RuntimeDirectoryPreserve = "yes";
+            RuntimeDirectoryPreserve = true;
             Restart = "always";
             RestartSec = 5;
           };
@@ -397,10 +395,6 @@ in
             PrivateNetwork = true;
           };
         };
-      }
-    ]
-    ++ [
-      {
         # this host's cache signing key, made once; the secret stays here
         services.nix-peer-cache-key = {
           description = "Make this host's Nix cache signing key";

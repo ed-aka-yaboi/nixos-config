@@ -15,7 +15,6 @@ $red: mix($base08, $base07, 70%); // lightened: base08 is too dark for text here
 $yellow: $base0A;
 $green: $base0B;
 
-
 // Throw away the GTK theme; everything below is explicit.
 * {
   all: unset;
@@ -24,7 +23,7 @@ $green: $base0B;
 window,
 tooltip {
   font-family: $mono, "JetBrainsMono Nerd Font Mono", monospace;
-  font-size: $font-size; // same as waybar (stylix desktop size)
+  font-size: $font-size; // stylix desktop size
   color: $fg;
 }
 
@@ -55,8 +54,7 @@ button {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-button.seg:hover,
-.seg button:hover {
+button.seg:hover {
   background-color: $line;
   color: $bright;
 }
@@ -106,14 +104,6 @@ button.seg:hover,
 // room around the title, so the bar doesn't read as one long run of text
 .window {
   padding: 0 40px;
-
-  .icon {
-    color: $muted;
-  }
-
-  .title {
-    color: $fg;
-  }
 }
 
 .clock {
@@ -179,10 +169,6 @@ button.seg:hover,
 
 // idle inhibitor: quiet when off, unmissable when on
 .idle {
-  &.off .icon {
-    color: $muted;
-  }
-
   &.on {
     color: $yellow;
     font-weight: bold;
@@ -203,8 +189,13 @@ button.seg:hover,
   min-width: 4.5em;
 }
 
+// text meters: Claude usage, a host's load, and AI tasks (claude-progress) in
+// the bar and the dropdown. Yellow, then red as a limit gets close; a task is
+// green once done, red once failed.
 .claude,
-.usage {
+.usage,
+.progress,
+.task {
   .meter-fill {
     color: $sub;
   }
@@ -224,7 +215,15 @@ button.seg:hover,
     }
   }
 
-  &.crit {
+  &.done {
+    .meter-fill,
+    .pct {
+      color: $green;
+    }
+  }
+
+  &.crit,
+  &.failed {
     .meter-fill,
     .pct {
       color: $red;
@@ -241,45 +240,9 @@ button.seg:hover,
   color: $muted;
 }
 
-// AI tasks (claude-progress): the bar segment and the dropdown's rows. Same
-// meters as the Claude usage ones; green once done, red once failed.
-.progress,
-.task {
-  .meter-fill {
-    color: $sub;
-  }
-
-  .meter-empty {
-    color: $dim;
-  }
-
-  .pct {
-    color: $fg;
-  }
-
-  &.done {
-    .meter-fill,
-    .pct {
-      color: $green;
-    }
-  }
-
-  &.failed {
-    .meter-fill,
-    .pct {
-      color: $red;
-    }
-  }
-}
-
-.progress.running .icon {
-  color: $sub;
-}
-
 .task-name {
   color: $fg;
 }
-
 
 .volume.muted .value {
   color: $muted;

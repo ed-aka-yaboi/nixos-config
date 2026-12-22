@@ -101,6 +101,14 @@ probe() {
 
 # --- picking -------------------------------------------------------------------
 
+# session_note WINDOWS ATTACHED: what the pickers say about a running session
+session_note() {
+  local note="$1 workspace"
+  if (($1 != 1)); then note+=s; fi
+  if (($2 > 0)); then note+=", open in a window"; fi
+  echo "$note"
+}
+
 # Prints "HOST<TAB>PROJECT" for a running session, "HOST<TAB>" for a machine.
 pick_first() {
   local host kind project windows attached note
@@ -109,9 +117,7 @@ pick_first() {
       [[ -n ${listed[$host]:-} ]] || continue
       while IFS=$'\t' read -r kind project windows attached; do
         [[ $kind == live ]] || continue
-        note="$windows workspace"
-        if ((windows != 1)); then note+=s; fi
-        if ((attached > 0)); then note+=", open in a window"; fi
+        note=$(session_note "$windows" "$attached")
         printf '%s\t%s\t%s●%s %s%s%s › %s  %s%s%s\n' "$host" "$project" \
           "$green" "$plain" "$bold" "$host" "$plain" "$project" "$dim" "$note" "$plain"
       done <<<"${listed[$host]}"
@@ -141,9 +147,7 @@ pick_project() {
     while IFS=$'\t' read -r kind project windows attached; do
       case $kind in
         live)
-          note="$windows workspace"
-          if ((windows != 1)); then note+=s; fi
-          if ((attached > 0)); then note+=", open in a window"; fi
+          note=$(session_note "$windows" "$attached")
           printf '%s\t%s●%s %s  %s%s%s\n' "$project" "$green" "$plain" "$project" "$dim" "$note" "$plain"
           ;;
         idle) printf '%s\t  %s\n' "$project" "$project" ;;
@@ -515,14 +519,8 @@ case $# in
     find_machines
     [[ -n ${state[$host]:-} ]] || state[$host]=online
     probe "$host"
-    if [[ -z ${listed[$host]:-} ]]; then
-      echo "work: $host: ${failed[$host]}" >&2
-      exit 1
-    fi
-    if ! valid_name "$project"; then
-      echo "work: '$project' can't be a project name (no / # or ; and no leading . or -)" >&2
-      exit 2
-    fi
+    [[ -n ${listed[$host]:-} ]] || die "$host: ${failed[$host]}"
+    valid_name "$project" || die "'$project' can't be a project name (no / # or ; and no leading . or -)"
     check_skew "$host" || exit 1
     open_session "$host" "$project"
     ;;

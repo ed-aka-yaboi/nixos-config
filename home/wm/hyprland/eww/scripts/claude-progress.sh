@@ -367,23 +367,19 @@ set_progress() { # ID PROGRESS [TEXT]
          if ! is_num "$d" || ! is_num "$t"; then die "bad progress: $prog"; fi ;;
     *) d=$prog; is_num "$d" || die "bad progress: $prog" ;;
   esac
-  local -a text_arg=(--arg text "")
-  if [[ $# -eq 3 ]]; then text_arg=(--arg text "$3"); fi
   printf -v now '%(%s)T' -1
   open_task "$id"
   jq --argjson now "$now" --argjson d "$d" --argjson t "$t" --argjson p "$p" \
-    --argjson has_text "$(($# == 3))" "${text_arg[@]}" '
-    if .state != "running" then . else
-      .updated = $now
-      | (if $t != null then .total = $t else . end)
-      | (if $d != null then .done = $d else . end)
-      | (if $p != null then .pct = $p
-         elif ($d != null or $t != null) and .done != null and (.total // 0) > 0
-           then .pct = (.done / .total * 100)
-         else . end)
-      | .pct |= (if . == null then null elif . > 100 then 100 else . end)
-      | (if $has_text == 1 then .text = ($text | .[:160]) else . end)
-    end' "$file" >"$file.tmp" || rc=$?
+    --argjson has_text "$(($# == 3))" --arg text "${3:-}" '
+    .updated = $now
+    | (if $t != null then .total = $t else . end)
+    | (if $d != null then .done = $d else . end)
+    | (if $p != null then .pct = $p
+       elif ($d != null or $t != null) and .done != null and (.total // 0) > 0
+         then .pct = (.done / .total * 100)
+       else . end)
+    | .pct |= (if . == null then null elif . > 100 then 100 else . end)
+    | (if $has_text == 1 then .text = ($text | .[:160]) else . end)' "$file" >"$file.tmp" || rc=$?
   write_task "$rc"
   push
 }
@@ -394,19 +390,15 @@ finish() { # [--prefix] STATE ID [TEXT]; --prefix puts TEXT before the status li
   local state=$1 id=$2
   shift 2
   [[ $# -le 1 ]] || usage
-  local -a text_arg=(--arg text "")
-  if [[ $# -eq 1 ]]; then text_arg=(--arg text "$1"); fi
   printf -v now '%(%s)T' -1
   open_task "$id"
   jq --argjson now "$now" --arg state "$state" --argjson has_text "$#" \
-    --argjson prefix "$prefix" "${text_arg[@]}" '
-    if .state != "running" then . else
-      .state = $state | .ended = $now | .updated = $now
-      | (if $state == "done" then .pct = 100 | .done = (.total // .done) else . end)
-      | (if $has_text == 0 then .
-         elif $prefix == 1 and .text != "" then .text = ("\($text): \(.text)" | .[:160])
-         else .text = ($text | .[:160]) end)
-    end' "$file" >"$file.tmp" || rc=$?
+    --argjson prefix "$prefix" --arg text "${1:-}" '
+    .state = $state | .ended = $now | .updated = $now
+    | (if $state == "done" then .pct = 100 | .done = (.total // .done) else . end)
+    | (if $has_text == 0 then .
+       elif $prefix == 1 and .text != "" then .text = ("\($text): \(.text)" | .[:160])
+       else .text = ($text | .[:160]) end)' "$file" >"$file.tmp" || rc=$?
   write_task "$rc"
   push
 }

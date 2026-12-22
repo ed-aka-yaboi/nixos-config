@@ -7,7 +7,7 @@
   ...
 }:
 let
-  # Every LUKS volume in the disko layout (diskoTemplate.nix): crypted (root)
+  # Every LUKS volume in the disko layout (disko.nix): crypted (root)
   # and cryptswap. A disk without a partition table has none.
   volumes = lib.concatMap (
     disk:
@@ -41,7 +41,7 @@ let
   };
 
   # The unlock units, as systemd's crypttab generator names them.
-  units = map (v: "systemd-cryptsetup@${utils.escapeSystemdPath v.name}.service") volumes;
+  units = map (v: "systemd-cryptsetup@${utils.escapeSystemdPath v.name}") volumes;
 in
 {
   # Smart-card daemon: anything using the YubiKey's PIV (CCID) interface
@@ -82,7 +82,7 @@ in
     # A header that fails at once still stops, at systemd's default start
     # limit of 5 starts in 10 s. (Checked once in NixOS VM tests with an
     # emulated key, 2026-12-13; the tests aren't kept in this repo.)
-    systemd.services = lib.genAttrs (map (lib.removeSuffix ".service") units) (_: {
+    systemd.services = lib.genAttrs units (_: {
       overrideStrategy = "asDropin";
       serviceConfig = {
         Restart = "on-failure";

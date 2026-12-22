@@ -1,20 +1,18 @@
 # Network state for the eww bar:
 #   network listen   print it as one line of JSON, then a new line on every
 #                    change
-#   network status   print it once
-# {state, icon, text, tooltip}; state is one of wifi | ethernet | connecting |
+# {state, icon, text}; state is one of wifi | ethernet | connecting |
 # disconnected | off. Wired wins over wifi when both are up.
 #
 # `listen` asks NetworkManager again when `nmcli monitor` says something
 # happened, and every 30s for the signal strength, which it doesn't report.
 
 out() {
-  jq -nc --arg state "$1" --arg icon "$2" --arg text "$3" --arg tooltip "$4" \
-    '{$state, $icon, $text, $tooltip}'
+  jq -nc --arg state "$1" --arg icon "$2" --arg text "$3" '{$state, $icon, $text}'
 }
 
 state() {
-  local dev type connecting d t s ip line signal ssid plain i
+  local dev type connecting d t s line signal ssid plain i
   local -a icons
   dev="" type="" connecting=""
   while IFS=: read -r d t s; do
@@ -33,20 +31,17 @@ state() {
 
   if [[ -z $dev ]]; then
     if [[ -n $connecting ]]; then
-      out connecting 󱛇 "" "Connecting ($connecting)…"
+      out connecting 󱛇 ""
     elif [[ $(nmcli radio wifi) == disabled ]]; then
-      out off 󰖪 "" "Wi-Fi off"
+      out off 󰖪 ""
     else
-      out disconnected 󰤮 "" "Disconnected"
+      out disconnected 󰤮 ""
     fi
     return
   fi
 
-  ip=$(nmcli -g IP4.ADDRESS device show "$dev" | head -n1)
-  ip=${ip%% |*}
-
   if [[ $type == ethernet ]]; then
-    out ethernet 󰈀 "" "Wired · $dev${ip:+ · $ip}"
+    out ethernet 󰈀 ""
     return
   fi
 
@@ -70,7 +65,7 @@ state() {
   i=$((signal / 20))
   ((i > 4)) && i=4
 
-  out wifi "${icons[i]}" "$ssid" "$ssid · $signal%"$'\n'"$dev${ip:+ · $ip}"
+  out wifi "${icons[i]}" "$ssid"
 }
 
 listen() {
@@ -103,6 +98,5 @@ listen() {
 
 case ${1:-listen} in
   listen) listen ;;
-  status) state ;;
-  *) echo "usage: network listen|status" >&2; exit 2 ;;
+  *) echo "usage: network listen" >&2; exit 2 ;;
 esac

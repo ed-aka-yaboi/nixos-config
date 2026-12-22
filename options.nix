@@ -23,7 +23,7 @@ in
     };
     disk = mkOption {
       type = types.str;
-      description = ''The disk to install to, as named under /dev (e.g. "nvme0n1"); see system/diskoTemplate.nix.'';
+      description = ''The disk to install to, as named under /dev (e.g. "nvme0n1"); see system/disko.nix.'';
     };
   };
 }

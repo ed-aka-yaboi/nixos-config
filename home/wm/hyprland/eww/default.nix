@@ -1,11 +1,12 @@
-# Status bar: eww (replaces waybar).
+# Status bar: eww.
 #
-#   eww.yuck   widgets and layout; every @…@ placeholder in it is replaced with the
-#              store path of the matching script below
+#   eww.yuck   widgets and layout; its @…@ placeholders are filled in below: the
+#              scripts' store paths, the dropdown widths and the host list
 #   eww.scss   styling; the stylix palette is prepended as $base00..$base0F
 #   scripts/   data sources and click actions, one writeShellApplication
 #              each (so they are shellchecked at build time and carry their
-#              own PATH)
+#              own PATH). host-stats.sh is the exception: it is sent to the
+#              other hosts as text, and shellchecked on its own
 #
 # The eww-bar user service owns the eww daemon and keeps one bar open per
 # monitor. battery-notify sends the low battery warning; UPower hibernates.
@@ -37,12 +38,20 @@ let
   eww = config.programs.eww.package;
   hyprland = config.wayland.windowManager.hyprland.package; # for hyprctl
 
-  script =
-    name: runtimeInputs:
+  mergeClaudeSettings = import ../../../claude/merge-settings.nix { inherit lib pkgs; };
+
+  scriptWith =
+    name: runtimeInputs: runtimeEnv:
     pkgs.writeShellApplication {
-      inherit name runtimeInputs;
+      inherit name runtimeInputs runtimeEnv;
       text = builtins.readFile (./scripts + "/${name}.sh");
     };
+  script = name: runtimeInputs: scriptWith name runtimeInputs { };
+
+  hostStats = pkgs.runCommand "host-stats.sh" { nativeBuildInputs = [ pkgs.shellcheck-minimal ]; } ''
+    shellcheck -s bash ${./scripts/host-stats.sh}
+    cp ${./scripts/host-stats.sh} $out
+  '';
 
   # Each dropdown's width in px: the yuck draws it this wide, and popup.sh
   # centres it under the pointer with the same number.
@@ -58,7 +67,9 @@ let
   };
 
   scripts = rec {
+    throttle = script "throttle" [ ];
     workspaces = script "workspaces" [
+      throttle
       hyprland
       pkgs.jq
       pkgs.socat
@@ -69,28 +80,25 @@ let
       pkgs.socat
     ];
     volume = script "volume" [
+      throttle
       pkgs.wireplumber
       pkgs.pulseaudio
       pkgs.coreutils
     ];
     brightness = script "brightness" [
+      throttle
       pkgs.brightnessctl
       pkgs.coreutils
     ];
     battery = script "battery" [ pkgs.jq ];
-    peers = pkgs.writeShellApplication {
-      name = "peers";
-      runtimeInputs = [
-        pkgs.jq
-        pkgs.coreutils
-        pkgs.gnugrep
-        pkgs.procps
-        pkgs.systemd
-        pkgs.tailscale
-      ];
-      runtimeEnv.PEERS = lib.concatStringsSep " " (lib.remove osConfig.networking.hostName hosts);
-      text = builtins.readFile ./scripts/peers.sh;
-    };
+    peers = scriptWith "peers" [
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.procps
+      pkgs.systemd
+      pkgs.tailscale
+    ] { PEERS = lib.concatStringsSep " " (lib.remove osConfig.networking.hostName hosts); };
     health = script "health" [
       powermenu
       pkgs.jq
@@ -106,41 +114,37 @@ let
       pkgs.coreutils
     ];
     # work-host comes from the profile on PATH, as in claude-ask-hook
-    sessions = pkgs.writeShellApplication {
-      name = "sessions";
-      runtimeInputs = [
-        pkgs.jq
-        pkgs.coreutils
-        pkgs.openssh
-        pkgs.uwsm
-      ];
-      runtimeEnv = {
-        HOSTS = lib.concatStringsSep " " hosts;
-        THIS_HOST = osConfig.networking.hostName;
-        WORK = "${config.home.profileDirectory}/bin/work";
-      };
-      text = builtins.readFile ./scripts/sessions.sh;
-    };
-    tailtop = pkgs.writeShellApplication {
-      name = "tailtop";
-      runtimeInputs = [
-        eww
-        popup
-        pkgs.jq
-        pkgs.bash
-        pkgs.coreutils
-        pkgs.gawk
-        pkgs.gnugrep
-        pkgs.procps
-        pkgs.openssh
-      ];
-      runtimeEnv = {
-        HOSTS = lib.concatStringsSep " " hosts;
-        THIS_HOST = osConfig.networking.hostName;
-        HOST_STATS = "${./scripts/host-stats.sh}";
-      };
-      text = builtins.readFile ./scripts/tailtop.sh;
-    };
+    sessions =
+      scriptWith "sessions"
+        [
+          pkgs.jq
+          pkgs.coreutils
+          pkgs.openssh
+          pkgs.uwsm
+        ]
+        {
+          HOSTS = lib.concatStringsSep " " hosts;
+          THIS_HOST = osConfig.networking.hostName;
+          WORK = "${config.home.profileDirectory}/bin/work";
+        };
+    tailtop =
+      scriptWith "tailtop"
+        [
+          eww
+          popup
+          pkgs.jq
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gawk
+          pkgs.gnugrep
+          pkgs.procps
+          pkgs.openssh
+        ]
+        {
+          HOSTS = lib.concatStringsSep " " hosts;
+          THIS_HOST = osConfig.networking.hostName;
+          HOST_STATS = "${hostStats}";
+        };
     network = script "network" [
       pkgs.networkmanager
       pkgs.jq
@@ -150,7 +154,6 @@ let
     bluetooth = script "bluetooth" [
       pkgs.bluez
       pkgs.jq
-      pkgs.gnused
       pkgs.util-linux
       eww
     ];
@@ -180,20 +183,15 @@ let
       pkgs.jq
       pkgs.coreutils
     ];
-    popup = pkgs.writeShellApplication {
-      name = "popup";
-      runtimeInputs = [
-        wifi-menu
-        hyprland
-        pkgs.jq
-        pkgs.gawk
-        pkgs.util-linux
-        pkgs.coreutils
-        eww
-      ];
-      runtimeEnv.DROPDOWN_WIDTH = dropdownWidth;
-      text = builtins.readFile ./scripts/popup.sh;
-    };
+    popup = scriptWith "popup" [
+      wifi-menu
+      hyprland
+      pkgs.jq
+      pkgs.gawk
+      pkgs.util-linux
+      pkgs.coreutils
+      eww
+    ] { DROPDOWN_WIDTH = dropdownWidth; };
     idle = script "idle" [
       pkgs.systemd
       pkgs.jq
@@ -214,24 +212,22 @@ let
       pkgs.util-linux
       pkgs.systemd # Hyprland's environment, when run over ssh
     ];
-    claude-progress = pkgs.writeShellApplication {
-      name = "claude-progress";
-      runtimeInputs = [
-        pkgs.jq
-        pkgs.coreutils
-        pkgs.gnused
-        pkgs.gawk # run's output filter
-        pkgs.findutils
-        pkgs.util-linux # flock, setsid
-        pkgs.inotify-tools
-        pkgs.openssh # to the other masters, as ts.<host>
-      ];
-      runtimeEnv = {
-        THIS_HOST = osConfig.networking.hostName;
-        AI_MASTERS = lib.concatStringsSep " " aiMasters;
-      };
-      text = builtins.readFile ./scripts/claude-progress.sh;
-    };
+    claude-progress =
+      scriptWith "claude-progress"
+        [
+          pkgs.jq
+          pkgs.coreutils
+          pkgs.gnused
+          pkgs.gawk # run's output filter
+          pkgs.findutils
+          pkgs.util-linux # flock, setsid
+          pkgs.inotify-tools
+          pkgs.openssh # to the other masters, as ts.<host>
+        ]
+        {
+          THIS_HOST = osConfig.networking.hostName;
+          AI_MASTERS = lib.concatStringsSep " " aiMasters;
+        };
     # work-host (home/work-sessions) comes from the profile on PATH: outside
     # a work session it isn't needed
     claude-ask-hook = pkgs.writeShellApplication {
@@ -282,32 +278,36 @@ let
   };
 
   yuck = pkgs.replaceVars ./eww.yuck (
-    {
-      eww = getExe eww;
-      workspaces = getExe scripts.workspaces;
-      window = getExe scripts.window;
-      volume = getExe scripts.volume;
-      brightness = getExe scripts.brightness;
-      battery = getExe scripts.battery;
-      network = getExe scripts.network;
-      bluetooth = getExe scripts.bluetooth;
-      idle = getExe scripts.idle;
-      peers = getExe scripts.peers;
-      claude = getExe scripts.claude;
-      health = getExe scripts.health;
-      dnd = getExe scripts.dnd;
-      sessions = getExe scripts.sessions;
-      tailtop = getExe scripts.tailtop;
+    lib.mapAttrs (_: getExe) {
+      inherit eww;
+      inherit (scripts)
+        workspaces
+        window
+        volume
+        brightness
+        battery
+        network
+        bluetooth
+        idle
+        peers
+        claude
+        health
+        dnd
+        sessions
+        tailtop
+        wifi-menu
+        bt-menu
+        popup
+        audio-menu
+        claude-ask
+        claude-progress
+        powermenu
+        monmenu
+        ;
+    }
+    // {
       # JSON in a yuck string
       tailnet-hosts = builtins.toJSON (builtins.toJSON hosts);
-      wifi-menu = getExe scripts.wifi-menu;
-      bt-menu = getExe scripts.bt-menu;
-      popup = getExe scripts.popup;
-      audio-menu = getExe scripts.audio-menu;
-      claude-ask = getExe scripts.claude-ask;
-      claude-progress = getExe scripts.claude-progress;
-      powermenu = getExe scripts.powermenu;
-      monmenu = getExe scripts.monmenu;
     }
     // lib.mapAttrs' (name: px: lib.nameValuePair "${name}-width" (toString px)) dropdownWidth
   );
@@ -398,52 +398,21 @@ in
     ];
 
     activation = {
-      # Claude Code owns ~/.claude/settings.json (it writes /model, /effort, ...
-      # there), so managing the file would make it read-only. Merge just the
-      # statusLine key in instead, leaving everything else alone.
-      claudeStatusline = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        settings="$HOME/.claude/settings.json"
-        statusLine=${lib.escapeShellArg (builtins.toJSON claudeStatusLine)}
-        jq() { ${lib.getExe pkgs.jq} "$@"; }
-        run mkdir -p "$HOME/.claude"
-        if [[ ! -e $settings ]]; then
-          run sh -c 'echo "{}" > "$1"' _ "$settings"
-        fi
-        if ! jq -e --argjson sl "$statusLine" '.statusLine == $sl' "$settings" >/dev/null 2>&1; then
-          tmp=$(mktemp "$settings.XXXXXX")
-          if jq --argjson sl "$statusLine" '.statusLine = $sl' "$settings" >"$tmp"; then
-            chmod --reference="$settings" "$tmp"
-            run mv "$tmp" "$settings"
-            rm -f "$tmp" # only still there in dry-run mode
-          else
-            rm -f "$tmp"
-            warnEcho "$settings isn't valid JSON; not setting Claude Code's statusLine"
-          fi
-        fi
-      '';
+      claudeStatusline = mergeClaudeSettings {
+        filter = ".statusLine = $sl";
+        args.sl = claudeStatusLine;
+        what = "setting Claude Code's statusLine";
+      };
 
-      # Same merge for the AskUserQuestion hook: replace our entry in
-      # hooks.PreToolUse (matched by command), keep every other hook as it is.
-      claudeAskHook = lib.hm.dag.entryAfter [ "claudeStatusline" ] ''
-        settings="$HOME/.claude/settings.json"
-        hook=${lib.escapeShellArg (builtins.toJSON claudeAskHook)}
-        jq() { ${lib.getExe pkgs.jq} "$@"; }
-        if [[ -e $settings ]]; then
-          if merged=$(jq --argjson h "$hook" '(.hooks.PreToolUse // []) as $pre
-              | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])' \
-              "$settings" 2>/dev/null); then
-            if ! jq -e --argjson merged "$merged" '. == $merged' "$settings" >/dev/null; then
-              tmp=$(mktemp "$settings.XXXXXX")
-              printf '%s\n' "$merged" >"$tmp"
-              chmod --reference="$settings" "$tmp"
-              run mv "$tmp" "$settings"
-              rm -f "$tmp" # only still there in dry-run mode
-            fi
-          else
-            warnEcho "$settings isn't valid JSON; not adding the claude-ask hook"
-          fi
-        fi
-      '';
+      # Replaces our entry in hooks.PreToolUse (matched by command) and keeps
+      # every other hook as it is.
+      claudeAskHook = mergeClaudeSettings {
+        filter = ''
+          (.hooks.PreToolUse // []) as $pre
+          | .hooks.PreToolUse = ([$pre[] | select(all(.hooks[]?; .command != $h.hooks[0].command))] + [$h])'';
+        args.h = claudeAskHook;
+        what = "adding the claude-ask hook";
+      };
     };
   };
 

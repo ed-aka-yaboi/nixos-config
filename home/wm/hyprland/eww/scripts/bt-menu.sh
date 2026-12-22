@@ -1,6 +1,6 @@
 # Bluetooth dropdown for the eww bar.
 #
-#   bt-menu list          menu JSON: {available, powered, scanning, paired: [...], found: [...]}
+#   bt-menu list          menu JSON: {powered, scanning, connected, others, found}
 #   bt-menu watch         the same, printed again whenever it changes
 #   bt-menu click MAC     connect a paired device, or disconnect it if connected
 #   bt-menu pair MAC      pair, trust and connect a newly found device
@@ -27,7 +27,7 @@ list() {
   local show powered=false scanning=false mac
   show=$(bluetoothctl show 2>/dev/null || true)
   if [[ $show != *Controller* ]]; then
-    jq -nc '{available: false, powered: false, scanning: false, paired: [], connected: [], others: [], found: []}'
+    jq -nc '{powered: false, scanning: false, connected: [], others: [], found: []}'
     return
   fi
   if [[ $show == *"Powered: yes"* ]]; then powered=true; fi
@@ -83,10 +83,8 @@ list() {
         })
       | (map(select(.paired)) | sort_by([(if .connected then 0 else 1 end), (.name | ascii_downcase)])) as $paired
       | {
-          available: true,
           $powered,
           $scanning,
-          paired: $paired,
           connected: ($paired | map(select(.connected))),
           others: ($paired | map(select(.connected | not))),
           # devices the last scan saw, and only ones with a real name; sorted by

@@ -1,11 +1,6 @@
 # ThinkPad hardware: initrd modules, firmware, the trackpoint, wifi across
 # hibernation, and fwupd.
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ pkgs, ... }:
 
 {
   boot = {
@@ -19,12 +14,8 @@
   };
 
   hardware = {
-    cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
     enableAllFirmware = true;
-    trackpoint = {
-      enable = true;
-      sensitivity = 45;
-    };
+    trackpoint.sensitivity = 45;
   };
 
   # The wifi card (Qualcomm QCNFA765, ath11k_pci) doesn't survive hibernation:

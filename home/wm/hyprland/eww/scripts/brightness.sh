@@ -51,20 +51,6 @@ listen() {
   done
 }
 
-# Touchpads send a burst of tiny scroll events and eww runs us once per event;
-# act on at most one every $1 ms.
-throttle() { # MS NAME
-  local stamp="${XDG_RUNTIME_DIR:?}/eww-scroll-$2" now last=0
-  now=$((${EPOCHREALTIME//[!0-9]/} / 1000))
-  if [[ -s $stamp ]]; then
-    last=$(<"$stamp")
-  fi
-  if ((now - last < $1)); then
-    exit 0
-  fi
-  echo "$now" >"$stamp"
-}
-
 cmd=${1:-listen}
 if [[ $cmd != listen && -z $dev ]]; then
   echo "brightness: no backlight device" >&2
@@ -85,11 +71,11 @@ case $cmd in
     set_percent "$n"
     ;;
   up)
-    throttle 80 brightness
+    throttle 80 brightness || exit 0
     set_percent $(($(percent) + step))
     ;;
   down)
-    throttle 80 brightness
+    throttle 80 brightness || exit 0
     set_percent $(($(percent) - step))
     ;;
   *) echo "usage: brightness listen|set N|up [N]|down [N]" >&2; exit 2 ;;

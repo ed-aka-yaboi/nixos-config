@@ -1,4 +1,4 @@
-# Active Hyprland window for the eww bar: prints {title, class, icon} as JSON,
+# Active Hyprland window for the eww bar: prints {title, icon} as JSON,
 # then a new line whenever the focused window or its title changes.
 
 sock="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
@@ -27,14 +27,13 @@ state() {
         elif ($c | test("pavucontrol")) then "󰕾"
         elif ($c | test("blueman")) then "󰂯"
         else "󰣆" end;
-    (.class // "") as $class
-    | {title: (.title // ""), class: $class, icon: ($class | icon)}'
+    {title: (.title // ""), icon: (.class // "" | icon)}'
 }
 
 last=""
 emit() {
   local cur
-  # a failed query (compositor/audio/NM restarting) skips one update; it
+  # a failed query (Hyprland restarting) skips one update; it
   # must not end the listener: eww never restarts a deflisten
   cur=$(state) || return 0
   if [[ $cur != "$last" ]]; then

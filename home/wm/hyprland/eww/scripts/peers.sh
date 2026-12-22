@@ -2,8 +2,8 @@
 # builds and downloads from their Nix caches. Turn it off to save a metered
 # connection. Claude Code session links stay up either way; they are small.
 #
-#   peers status   one line of JSON for the bar: {available, state, icon,
-#                  text, tooltip}; state is "off", "on" (allowed, nothing
+#   peers status   one line of JSON for the bar: {available, state, text,
+#                  tooltip}; state is "off", "on" (allowed, nothing
 #                  moving) or "inuse" (a remote build or a download from a
 #                  peer's cache is running right now) or "offline" (allowed,
 #                  but Tailscale sees none of them). text says which: "local
@@ -19,7 +19,7 @@ read -ra peers <<<"${PEERS:-}" # the other hosts, from default.nix
 
 status() {
   if [[ ! -d ${flag%/*} ]]; then
-    jq -nc '{available: false, state: "off", icon: "", text: "", tooltip: ""}'
+    jq -nc '{available: false, state: "off", text: "", tooltip: ""}'
     return
   fi
   local state tooltip text online use host procs units building=false downloading=false
@@ -64,22 +64,17 @@ status() {
       tooltip+=$'\n'"$host: $(<"$use")"
     done
   fi
-  jq -nc --arg state "$state" --arg tooltip "$tooltip" --arg text "$text" '{
-      available: true,
-      state: $state,
-      icon: (if $state == "off" then "󰒎" else "󰒍" end),
-      text: $text,
-      tooltip: $tooltip
-    }'
+  jq -nc --arg state "$state" --arg text "$text" --arg tooltip "$tooltip" \
+    '{available: true, $state, $text, $tooltip}'
 }
 
 case ${1:-} in
   status) status ;;
   toggle)
     if [[ -e $flag ]]; then
-      rm -f -- /var/lib/nix-peer-use/off
+      rm -f "$flag"
     else
-      touch -- /var/lib/nix-peer-use/off
+      touch "$flag"
     fi
     ;;
   *)

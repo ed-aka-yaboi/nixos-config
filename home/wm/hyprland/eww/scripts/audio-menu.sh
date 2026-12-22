@@ -21,47 +21,14 @@
 # (for ...) loop whenever its variable changes, so if volumes lived in the
 # app list, every volume change would recreate the slider being dragged.
 
-sinks() {
-  pactl -f json list sinks | jq -c --arg default "$(pactl get-default-sink)" '
+devices() { # sink|source ICON_DEF
+  pactl -f json list "${1}s" | jq -c --arg default "$(pactl "get-default-$1")" "$2"'
     # "Ryzen HD Audio Controller Speaker" -> "Speaker" (the card name is in
     # the tooltip); Bluetooth devices are named after the device, kept as is
     def short($card):
       if $card != null and startswith($card + " ") then .[($card | length) + 1:] else . end;
-    def icon:
-      ascii_downcase
-      | if test("bluez") then "󰂰"
-        elif test("hdmi|displayport") then "󰡁"
-        elif test("headphone|headset") then "󰋋"
-        elif test("usb") then "󰕓"
-        else "󰓃" end;
-    map((.properties["device.description"] // null) as $card | {
-      id: .index,
-      name,
-      description: (.description // .name | short($card)),
-      card: ($card // ""),
-      icon: ("\(.name) \(.description // "") \(.active_port // "")" | icon),
-      # WirePlumber will not make a device whose ports are all unplugged the
-      # default (e.g. the headset jack with nothing in it)
-      available: ((.ports | length) == 0 or any(.ports[]; .availability != "not available")),
-      default: (.name == $default)
-    })
-    | sort_by(.description | ascii_downcase)
-    | {current: (map(select(.default)) | first | .description // "none"), list: .}'
-}
-
-sources() {
-  pactl -f json list sources | jq -c --arg default "$(pactl get-default-source)" '
-    # "Ryzen HD Audio Controller Speaker" -> "Speaker" (the card name is in
-    # the tooltip); Bluetooth devices are named after the device, kept as is
-    def short($card):
-      if $card != null and startswith($card + " ") then .[($card | length) + 1:] else . end;
-    def icon:
-      ascii_downcase
-      | if test("bluez") then "󰂰"
-        elif test("usb") then "󰕓"
-        elif test("headset|headphone|stereo microphone|jack") then "󰋎"
-        else "󰍬" end;
-    # monitors are "what an output is playing", not microphones
+    # monitors are "what an output is playing", not microphones;
+    # no sink matches
     map(select(.properties["device.class"] != "monitor" and (.name | endswith(".monitor") | not)))
     | map((.properties["device.description"] // null) as $card | {
         id: .index,
@@ -76,6 +43,25 @@ sources() {
       })
     | sort_by(.description | ascii_downcase)
     | {current: (map(select(.default)) | first | .description // "none"), list: .}'
+}
+
+sinks() {
+  devices sink 'def icon:
+    ascii_downcase
+    | if test("bluez") then "󰂰"
+      elif test("hdmi|displayport") then "󰡁"
+      elif test("headphone|headset") then "󰋋"
+      elif test("usb") then "󰕓"
+      else "󰓃" end;'
+}
+
+sources() {
+  devices source 'def icon:
+    ascii_downcase
+    | if test("bluez") then "󰂰"
+      elif test("usb") then "󰕓"
+      elif test("headset|headphone|stereo microphone|jack") then "󰋎"
+      else "󰍬" end;'
 }
 
 mic() {
@@ -135,7 +121,7 @@ levels() {
 watch() { # KIND
   local kind=$1 last="" cur line
   emit() {
-    # a failed query (compositor/audio/NM restarting) skips one update; it
+    # a failed query (PipeWire restarting) skips one update; it
     # must not end the listener: eww never restarts a deflisten
     cur=$("$kind") || return 0
     if [[ $cur != "$last" ]]; then
@@ -166,26 +152,17 @@ number() { # validate a numeric argument
   }
 }
 
-set_source() { # ID
-  local name output
-  name=$(sources | jq -r --argjson id "$1" 'first(.list[] | select(.id == $id and .available) | .name) // empty')
+set_default() { # sink|source ID
+  local name id stream=sink-input
+  if [[ $1 == source ]]; then stream=source-output; fi
+  name=$("${1}s" | jq -r --argjson id "$2" 'first(.list[] | select(.id == $id and .available) | .name) // empty')
   [[ -n $name ]] || exit 0 # unplugged or gone
-  pactl set-default-source "$name"
-  while read -r output; do
-    pactl move-source-output "$output" "$name" 2>/dev/null || true
-  done < <(pactl -f json list source-outputs | jq -r '.[].index')
-}
-
-set_sink() { # ID
-  local name input
-  name=$(sinks | jq -r --argjson id "$1" 'first(.list[] | select(.id == $id and .available) | .name) // empty')
-  [[ -n $name ]] || exit 0 # unplugged or gone
-  pactl set-default-sink "$name"
-  # streams pinned to the old output (e.g. moved in pavucontrol) stay put
+  pactl "set-default-$1" "$name"
+  # streams pinned to the old device (e.g. moved in pavucontrol) stay put
   # unless moved explicitly
-  while read -r input; do
-    pactl move-sink-input "$input" "$name" 2>/dev/null || true
-  done < <(pactl -f json list sink-inputs | jq -r '.[].index')
+  while read -r id; do
+    pactl "move-$stream" "$id" "$name" 2>/dev/null || true
+  done < <(pactl -f json list "${stream}s" | jq -r '.[].index')
 }
 
 case ${1:-} in
@@ -197,11 +174,11 @@ case ${1:-} in
     ;;
   sink)
     number "${2:-}"
-    set_sink "$2"
+    set_default sink "$2"
     ;;
   source)
     number "${2:-}"
-    set_source "$2"
+    set_default source "$2"
     ;;
   mic-set)
     n=${2:-}

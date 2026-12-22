@@ -1,13 +1,9 @@
 {
-  ...
-}:
-{
   imports = [ ./greeter.nix ];
 
   programs.hyprland = {
     enable = true;
     withUWSM = true;
-    xwayland.enable = true;
   };
 
   # hyprlock comes from Home Manager, which can't write /etc/pam.d, so without

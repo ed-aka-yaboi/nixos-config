@@ -1,14 +1,16 @@
-;; eww status bar (replaces waybar).
+;; eww status bar.
 ;;
-;; Built by default.nix: every @…@ placeholder below is replaced with the store
-;; path of the matching script in scripts/. GUI apps are started with
-;; `uwsm app` so they get their own systemd scope instead of the bar's.
+;; Built by default.nix, which fills in every @…@ placeholder below: the store
+;; paths of the scripts in scripts/, the dropdown widths and the host list. GUI
+;; apps are started with `uwsm app` so they get their own systemd scope instead
+;; of the bar's.
 ;;
 ;; eww quirks this file works around (checked against the eww source):
 ;; - A widget whose :visible is false when its window is created may never show
 ;;   again (containers' children never do; labels inside a revealer that was
-;;   closed at creation don't either), so nothing uses :visible: everything that
-;;   comes and goes is a (revealer) with a 0ms slide.
+;;   closed at creation don't either), so everything that comes and goes is a
+;;   (revealer) with a 0ms slide; :visible is only used where its value never
+;;   changes while the window is open.
 ;; - (for ...) rebuilds every row on every update of its variable, even an
 ;;   identical one, so the dropdown data comes from listeners that print only
 ;;   when something changed, and slider levels live apart from the lists.
@@ -20,7 +22,7 @@
   "@workspaces@ listen")
 
 (deflisten active_window
-  :initial "{\"title\":\"\",\"class\":\"\",\"icon\":\"\"}"
+  :initial "{\"title\":\"\",\"icon\":\"\"}"
   "@window@")
 
 (deflisten volume
@@ -36,20 +38,20 @@
   "@battery@")
 
 (deflisten network
-  :initial "{\"state\":\"disconnected\",\"icon\":\"󰤮\",\"text\":\"\",\"tooltip\":\"\"}"
+  :initial "{\"state\":\"disconnected\",\"icon\":\"󰤮\",\"text\":\"\"}"
   "@network@ listen")
 
 (defpoll bluetooth :interval "5s"
-  :initial "{\"available\":false,\"state\":\"\",\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
+  :initial "{\"available\":false,\"state\":\"\",\"icon\":\"\",\"text\":\"\"}"
   "@bluetooth@ status")
 
 (defpoll idle_inhibit :interval "10s"
-  :initial "{\"active\":false,\"halves\":12,\"timeout\":\"6h\",\"remaining\":\"\",\"short\":\"\",\"icon\":\"󰛊\",\"tooltip\":\"\"}"
+  :initial "{\"active\":false,\"halves\":12,\"timeout\":\"6h\",\"remaining\":\"\",\"short\":\"\",\"icon\":\"󰛊\"}"
   "@idle@ status")
 
 ;; whether this machine uses the other hosts' Nix caches and builders
 (defpoll peers :interval "5s"
-  :initial "{\"available\":false,\"state\":\"off\",\"icon\":\"\",\"text\":\"\",\"tooltip\":\"\"}"
+  :initial "{\"available\":false,\"state\":\"off\",\"text\":\"\",\"tooltip\":\"\"}"
   "@peers@ status")
 
 ;; AI work on every host (claude-progress), on a master's bar: the bar's
@@ -59,7 +61,7 @@
   "@claude-progress@ watch levels")
 
 (defpoll claude :interval "30s"
-  :initial "{\"available\":false,\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\",\"tooltip\":\"\"}"
+  :initial "{\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\"}"
   "@claude@")
 
 ;; what needs attention on this machine: disks, failed services, a reboot
@@ -111,7 +113,7 @@
 (defvar bt_show_all false)
 (defvar bt_status "{\"kind\":\"\",\"text\":\"\"}")
 (deflisten bt_list
-  :initial "{\"available\":true,\"powered\":false,\"scanning\":false,\"paired\":[],\"connected\":[],\"others\":[],\"found\":[]}"
+  :initial "{\"powered\":false,\"scanning\":false,\"connected\":[],\"others\":[],\"found\":[]}"
   "@bt-menu@ watch")
 
 ;; Sound
@@ -182,7 +184,7 @@
       (label :class "menu-title" :hexpand true :xalign 0
              :text {formattime(EWW_TIME, "%A %-d %B %Y")}))
     ;; opens on the current month with today selected (highlighted)
-    (calendar :class "cal" :show-week-numbers true)))
+    (calendar :show-week-numbers true)))
 
 (defwindow progress-menu [monitor x]
   :monitor monitor
@@ -295,6 +297,7 @@
           (for t in mm_targets
             (eventbox :onhover "@eww@ update mm_selected=${t.key - 1}"
               (button :class "pm-tile ${mm_selected == t.key - 1 ? 'selected' : ''}"
+                      :timeout "3s"
                       :onclick "@monmenu@ pick ${t.key - 1}"
                 (box :orientation "v" :space-evenly false :spacing 2
                   (label :class "pm-icon" :text {t.icon})
@@ -327,11 +330,11 @@
 
 (defwidget bar [monitor]
   (centerbox :class "bar"
-    (box :class "left" :halign "start" :space-evenly false
+    (box :halign "start" :space-evenly false
       (workspace-strip :monitor monitor))
-    (box :class "center" :halign "center" :space-evenly false
+    (box :halign "center" :space-evenly false
       (active-window))
-    (box :class "right" :halign "end" :space-evenly false
+    (box :halign "end" :space-evenly false
       (battery-status)
       (ai-progress :monitor monitor)
       (claude-usage :monitor monitor)
@@ -343,10 +346,10 @@
       (network-status :monitor monitor)
       (clock :monitor monitor))))
 
-;; Like waybar: only the workspaces that exist on this monitor.
+;; Only the workspaces that exist on this monitor.
 (defwidget workspace-strip [monitor]
   (eventbox :onscroll "@workspaces@ scroll {}"
-    (box :class "workspaces" :space-evenly false
+    (box :space-evenly false
       (for ws in {workspaces?.[monitor] ?: []}
         (button :class "ws ${ws.shown ? 'shown' : ''} ${ws.focused ? 'focused' : ''} ${ws.urgent ? 'urgent' : ''}"
                 :tooltip "workspace ${ws.id} · ${ws.windows} window${ws.windows == 1 ? '' : 's'}"
@@ -358,7 +361,7 @@
     (box :class "window" :space-evenly false :spacing 8
          :tooltip {active_window.title}
       (label :class "icon" :text {active_window.icon})
-      (label :class "title" :limit-width 40 :text {active_window.title}))))
+      (label :limit-width 40 :text {active_window.title}))))
 
 (defwidget clock [monitor]
   (eventbox :onhover "@popup@ hover calendar ${monitor}"
@@ -414,7 +417,7 @@
               :onhoverlost "@popup@ leave"
       (box :class "seg progress ${ai_progress.summary.state}" :space-evenly false :spacing 6
         (label :class "icon" :text {ai_progress.summary.icon})
-        (box :class "meter" :space-evenly false
+        (box :space-evenly false
           (label :class "meter-fill" :text {ai_progress.summary.fill})
           (label :class "meter-empty" :text {ai_progress.summary.empty}))
         (label :class "pct" :text {ai_progress.summary.text})))))
@@ -451,7 +454,7 @@
     (eventbox :onscroll "@brightness@ {}"
               :onhover "@popup@ hover brightness-menu ${monitor}"
               :onhoverlost "@popup@ leave"
-      (button :class "seg brightness" :timeout "3s"
+      (button :class "seg" :timeout "3s"
               :onclick "@popup@ open brightness-menu ${monitor}"
         (box :space-evenly false :spacing 6
           (label :class "icon" :text {brightness.icon})
@@ -497,7 +500,7 @@
 ;; shortly after the pointer leaves (see `popup`).
 (defwidget dropdown [width]
   (eventbox :onhover "@popup@ keep" :onhoverlost "@popup@ leave"
-    (box :class "popup menu" :orientation "v" :space-evenly false :spacing 4 :width width
+    (box :class "popup" :orientation "v" :space-evenly false :spacing 4 :width width
       (children))))
 
 (defwidget menu-status [status]
@@ -517,7 +520,7 @@
                  :command "@idle@ toggle")
     (box :class "level" :space-evenly false :spacing 8
       (label :class "line-key" :text "auto-off")
-      (scale :class "slider" :hexpand true :min 2 :max 49 :round-digits 0 :timeout "2s"
+      (scale :hexpand true :min 2 :max 49 :round-digits 0 :timeout "2s"
              :value {idle_inhibit.halves}
              :onchange "@idle@ set {}")
       (label :class "pct timeout" :xalign 1 :text {idle_inhibit.timeout}))
@@ -593,7 +596,7 @@
   (box :class "mixer" :orientation "v" :space-evenly false
     (revealer :reveal {arraylength(notifications) == 0} :transition "slidedown" :duration "0ms"
       (label :class "menu-empty" :xalign 0 :text "nothing yet"))
-    (scroll :class "menu-list" :vscroll true :hscroll false
+    (scroll :vscroll true :hscroll false
             :height {arraylength(notifications) > 4 ? 216 : arraylength(notifications) * 54}
       (box :orientation "v" :space-evenly false
         (for n in notifications
@@ -617,14 +620,14 @@
     (box :class "usage ${claude.level}" :orientation "v" :space-evenly false :spacing 2
       (box :class "level" :space-evenly false :spacing 8
         (label :class "line-key" :xalign 0 :text "5h")
-        (box :class "meter" :hexpand true :space-evenly false
+        (box :hexpand true :space-evenly false
           (label :class "meter-fill" :text {claude.five_fill})
           (label :class "meter-empty" :text {claude.five_empty}))
         (label :class "pct" :xalign 1 :text "${claude.five}%"))
       (label :class "menu-empty" :xalign 0 :text {claude.five_reset})
       (box :class "level" :space-evenly false :spacing 8
         (label :class "line-key" :xalign 0 :text "7d")
-        (box :class "meter" :hexpand true :space-evenly false
+        (box :hexpand true :space-evenly false
           (label :class "meter-fill" :text {claude.week_fill})
           (label :class "meter-empty" :text {claude.week_empty}))
         (label :class "pct" :xalign 1 :text "${claude.week}%"))
@@ -639,7 +642,7 @@
       (label :class "menu-title" :hexpand true :xalign 0 :text "ai tasks"))
     (revealer :reveal {arraylength(ai_tasks) == 0} :transition "slidedown" :duration "0ms"
       (label :class "menu-empty" :xalign 0 :text "nothing running"))
-    (box :class "tasks" :orientation "v" :space-evenly false :spacing 8
+    (box :orientation "v" :space-evenly false :spacing 8
       (for task in ai_tasks
         (progress-row :task task)))))
 
@@ -650,7 +653,7 @@
       (label :class "task-name" :hexpand true :xalign 0 :limit-width 30 :text {task.name})
       (label :class "row-tag" :limit-width 20 :text {task.tag})
       (label :class "pct" :xalign 1 :text {ai_progress.tasks?.[task.id]?.right ?: ""}))
-    (box :class "meter" :space-evenly false
+    (box :space-evenly false
       (label :class "meter-fill" :text {ai_progress.tasks?.[task.id]?.fill ?: ""})
       (label :class "meter-empty" :text {ai_progress.tasks?.[task.id]?.empty ?: ""}))
     (label :class "menu-empty" :xalign 0 :limit-width 50
@@ -658,7 +661,7 @@
 
 ;; One host's meters (host-stats.sh), in tailtop.
 (defwidget host-vitals [name]
-  (box :class "host" :orientation "v" :space-evenly false
+  (box :orientation "v" :space-evenly false
     (box :space-evenly false :spacing 8
       (label :class "task-name" :hexpand true :xalign 0 :text name)
       (label :class "row-tag"
@@ -685,7 +688,7 @@
 (defwidget host-meter [key pct fill empty text]
   (box :class "level usage ${pct >= 95 ? 'crit' : pct >= 85 ? 'warn' : ''}" :space-evenly false :spacing 8
     (label :class "host-key" :xalign 0 :text key)
-    (box :class "meter" :space-evenly false
+    (box :space-evenly false
       (label :class "meter-fill" :text fill)
       (label :class "meter-empty" :text empty))
     (label :class "pct" :xalign 1 :text "${pct}%")
@@ -698,7 +701,7 @@
       (label :class "menu-title" :hexpand true :xalign 0 :text "brightness"))
     (box :class "level" :space-evenly false :spacing 8
       (label :class "mute-btn" :text {brightness.icon})
-      (scale :class "slider" :hexpand true :min 1 :max 101 :round-digits 0
+      (scale :hexpand true :min 1 :max 101 :round-digits 0
              :value {brightness.percent}
              :onchange "@brightness@ set {}")
       (label :class "pct" :xalign 1 :text "${brightness.percent}%"))))
@@ -718,7 +721,7 @@
     (eventbox :onhover "@eww@ update wifi_show_list=true"
       (box :orientation "v" :space-evenly false
         (box :class "row ${wifi_list.connected ? 'active' : ''}" :space-evenly false
-          (button :class "row-main" :hexpand true :timeout "2s"
+          (button :hexpand true :timeout "2s"
                   :tooltip {wifi_list.connected ? wifi_list.current.tooltip : "hover for networks"}
                   :onclick "@eww@ update wifi_show_list=true"
                   :onrightclick "@wifi-menu@ forget ${wifi_list.current.id}"
@@ -739,7 +742,7 @@
           (box :orientation "v" :space-evenly false
             (label :class "menu-section" :xalign 0
                    :text {wifi_scanning ? "networks · scanning…" : "networks"})
-            (scroll :class "menu-list" :vscroll true :hscroll false :height 220
+            (scroll :vscroll true :hscroll false :height 220
               (box :orientation "v" :space-evenly false
                 (revealer :reveal {arraylength(wifi_list.others) == 0} :transition "slidedown" :duration "0ms"
                   (label :class "menu-empty" :xalign 0
@@ -891,7 +894,7 @@ __EWW_END_OF_INPUT__"))
           (button :class "mute-btn" :tooltip {volume.muted ? "unmute" : "mute"}
                   :onclick "@volume@ mute"
             {volume.icon})
-          (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+          (scale :hexpand true :min 0 :max 101 :round-digits 0
                  :value {volume.volume}
                  :onchange "@volume@ set {}")
           (label :class "pct" :xalign 1 :text "${volume.volume}%"))
@@ -918,9 +921,8 @@ __EWW_END_OF_INPUT__"))
                  :text {audio_sinks.current}))
         (revealer :reveal audio_show_outputs :transition "slidedown" :duration "150ms"
           (box :orientation "v" :space-evenly false
-            (box :orientation "v" :space-evenly false
-              (for sink in {audio_sinks.list}
-                (device-row :dev sink :kind "sink")))))))
+            (for sink in {audio_sinks.list}
+              (device-row :dev sink :kind "sink"))))))
     (eventbox :onhover "@eww@ update audio_show_inputs=true"
       (box :orientation "v" :space-evenly false
         (box :class "line ${audio_mic.muted ? 'muted' : ''}" :space-evenly false :spacing 10
@@ -934,7 +936,7 @@ __EWW_END_OF_INPUT__"))
           (box :orientation "v" :space-evenly false
             (box :class "level mic ${audio_mic.muted ? 'muted' : ''}" :space-evenly false :spacing 8
               (label :class "mute-btn" :text {audio_mic.icon})
-              (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+              (scale :hexpand true :min 0 :max 101 :round-digits 0
                      :value {audio_mic.volume}
                      :onchange "@audio-menu@ mic-set {}")
               (label :class "pct" :xalign 1 :text "${audio_mic.volume}%"))
@@ -966,7 +968,7 @@ ${dev.name}" : "nothing plugged in"}
       (button :class "mute-btn" :tooltip "mute this app"
               :onclick "@audio-menu@ app-mute ${app.id}"
         {(audio_levels?.[app.id]?.muted ?: false) ? "󰝟" : "󰕾"})
-      (scale :class "slider" :hexpand true :min 0 :max 101 :round-digits 0
+      (scale :hexpand true :min 0 :max 101 :round-digits 0
              :value {audio_levels?.[app.id]?.volume ?: 0}
              :onchange "@audio-menu@ app-volume ${app.id} {}")
       (label :class "pct" :xalign 1 :text "${audio_levels?.[app.id]?.volume ?: 0}%"))))

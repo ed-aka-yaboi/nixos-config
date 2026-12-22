@@ -21,8 +21,6 @@ in
 
     base16Scheme = theme;
 
-    autoEnable = true;
-
     cursor = {
       package = pkgs.bibata-cursors;
       name = "Bibata-Modern-Ice";

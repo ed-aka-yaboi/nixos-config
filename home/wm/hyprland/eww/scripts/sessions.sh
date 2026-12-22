@@ -2,7 +2,7 @@
 #
 #   sessions watch              a line of JSON whenever something changes:
 #                               {count, waiting, sessions: [{host, project,
-#                               windows, open, bell, args}], notes: [TEXT]}.
+#                               open, bell, args}], notes: [TEXT]}.
 #                               bell: a terminal in it rang the bell and hasn't
 #                               been looked at since. notes: hosts that can't
 #                               be asked, and why. args: "HOST PROJECT", quoted
@@ -21,7 +21,7 @@ to_json() { # HOST
       if $l[0] == "live" then
         .out = null
         | .rows += [{
-            host: $host, project: $l[1], windows: ($l[2] | tonumber),
+            host: $host, project: $l[1],
             open: ($l[3] != "0"), bell: ($l[4] != "0"),
             args: ([$host, $l[1]] | map(@sh) | join(" "))
           }]

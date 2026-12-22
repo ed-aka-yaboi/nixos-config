@@ -19,17 +19,17 @@
     packages = with pkgs; [
       anki
       bashmount
-      brightnessctl
       chromium
       firefox
       hugo
       libreoffice-qt-stable
       obsidian
-      pamixer
       quickemu # ez vm setup
       slack
       xournalpp
       zoom-us
     ];
   };
+
+  programs.bash.shellAliases.bm = "bashmount";
 }

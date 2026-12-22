@@ -37,7 +37,7 @@ state() {
 listen() {
   local last="" cur line
   emit() {
-    # a failed query (compositor/audio/NM restarting) skips one update; it
+    # a failed query (PipeWire restarting) skips one update; it
     # must not end the listener: eww never restarts a deflisten
     cur=$(state) || return 0
     if [[ $cur != "$last" ]]; then
@@ -58,20 +58,6 @@ listen() {
   done
 }
 
-# Touchpads send a burst of tiny scroll events and eww runs us once per event;
-# act on at most one every $1 ms.
-throttle() { # MS NAME
-  local stamp="${XDG_RUNTIME_DIR:?}/eww-scroll-$2" now last=0
-  now=$((${EPOCHREALTIME//[!0-9]/} / 1000))
-  if [[ -s $stamp ]]; then
-    last=$(<"$stamp")
-  fi
-  if ((now - last < $1)); then
-    exit 0
-  fi
-  echo "$now" >"$stamp"
-}
-
 case ${1:-listen} in
   listen) listen ;;
   set)
@@ -82,11 +68,11 @@ case ${1:-listen} in
     wpctl set-volume "$sink" "$n%"
     ;;
   up)
-    throttle 80 volume
+    throttle 80 volume || exit 0
     wpctl set-volume --limit 1.0 "$sink" 5%+
     ;;
   down)
-    throttle 80 volume
+    throttle 80 volume || exit 0
     wpctl set-volume "$sink" 5%-
     ;;
   mute) wpctl set-mute "$sink" toggle ;;

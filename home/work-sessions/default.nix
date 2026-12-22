@@ -304,7 +304,6 @@ in
   home.packages = [
     work
     work-host # on PATH: `work` on another machine runs it over ssh
-    work-display
   ];
 
   home.extraDependencies = [ roundTrip ];

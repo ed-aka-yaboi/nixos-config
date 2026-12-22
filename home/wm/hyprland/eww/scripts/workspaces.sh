@@ -11,7 +11,7 @@ sock="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
 state() { # URGENT_ADDRESSES (space separated, from urgent>> events)
   hyprctl workspaces -j | jq -c --argjson monitors "$(hyprctl monitors -j)" \
     --argjson clients "$(hyprctl clients -j)" --arg urgent "${1:-}" '
-    # like waybar: per monitor, only the workspaces that exist
+    # per monitor, only the workspaces that exist
     ($monitors | map(select(.focused)) | first | .activeWorkspace.id // -1) as $focused
     | ($monitors | map({key: .name, value: .activeWorkspace.id}) | from_entries) as $shown
     | map(select(.id > 0))
@@ -45,7 +45,7 @@ prune_urgent() {
 listen() {
   local last="" cur line urgent=""
   emit() {
-    # a failed query (compositor/audio/NM restarting) skips one update; it
+    # a failed query (Hyprland restarting) skips one update; it
     # must not end the listener: eww never restarts a deflisten
     cur=$(state "$urgent") || return 0
     if [[ $cur != "$last" ]]; then
@@ -70,20 +70,6 @@ listen() {
   done < <(socat -U - "UNIX-CONNECT:$sock" 2>/dev/null)
 }
 
-# Touchpads send a burst of tiny scroll events and eww runs us once per event;
-# act on at most one every $1 ms.
-throttle() { # MS NAME
-  local stamp="${XDG_RUNTIME_DIR:?}/eww-scroll-$2" now last=0
-  now=$((${EPOCHREALTIME//[!0-9]/} / 1000))
-  if [[ -s $stamp ]]; then
-    last=$(<"$stamp")
-  fi
-  if ((now - last < $1)); then
-    exit 0
-  fi
-  echo "$now" >"$stamp"
-}
-
 focus() {
   hyprctl dispatch "hl.dsp.focus({workspace=$1})" >/dev/null
 }
@@ -95,7 +81,7 @@ case ${1:-listen} in
     focus "$2"
     ;;
   scroll)
-    throttle 200 workspaces
+    throttle 200 workspaces || exit 0
     case ${2:-} in
       up) focus '"e-1"' ;;
       down) focus '"e+1"' ;;

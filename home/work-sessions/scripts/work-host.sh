@@ -82,7 +82,7 @@ ensure_server() {
   server_up || die "the tmux server didn't start"
 }
 # A directory name tmux can be handed as it is: "#" starts a format and ";"
-# ends a command there. (work.sh's check_name is the same.)
+# ends a command there. (work.sh's valid_name is the same.)
 check_project() {
   [[ -n $1 && $1 != .* && $1 != -* && $1 != *[/\#\;]* && $1 != *[[:cntrl:]]* ]] \
     || die "not a project name: '$1'"

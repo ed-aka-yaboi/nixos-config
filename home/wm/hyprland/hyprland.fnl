@@ -37,41 +37,20 @@
 ;; Nothing to start here: the bar (eww) and hypridle are systemd user services
 ;; bound to graphical-session.target, see home/wm/hyprland/eww and lock.nix.
 
-;;; Environment ---------------------------------------------------------------
-
-;; XCURSOR_SIZE/THEME come from stylix via the session environment.
-(hl.env "QT_QPA_PLATFORMTHEME" "qt6ct")
-
 ;;; Look and feel -------------------------------------------------------------
 
 (hl.config
- {:input {:kb_layout "us"
-          :kb_variant ""
-          :kb_model ""
-          :kb_options "caps:escape"
-          :kb_rules ""
-          :follow_mouse 1
-          :touchpad {:natural_scroll true}
-          :sensitivity 0} ; -1.0 - 1.0, 0 means no modification.
+ {:input {:kb_options "caps:escape"
+          :touchpad {:natural_scroll true}}
 
   ;; See https://wiki.hypr.land/configuring/core/config-options/
-  :general {:gaps_in 5
-            :gaps_out 20
-            :border_size 2
-            :layout "dwindle"
-            ;; See https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
-            :allow_tearing false}
+  :general {:border_size 2}
 
   :decoration {:rounding 10
                :blur {:enabled false}}
 
-  :animations {:enabled true}
-
   ;; See https://wiki.hypr.land/configuring/layouts/dwindle-layout/
   :dwindle {:preserve_split true} ; you probably want this
-
-  ;; See https://wiki.hypr.land/configuring/layouts/master-layout/
-  :master {:new_status "master"}
 
   :misc {:disable_splash_rendering true
          :disable_hyprland_logo true
@@ -202,46 +181,39 @@
 
 (hl.bind "XF86Search" (hl.dsp.exec_cmd (app menu))) ; the keyboard's search key
 
-;; Power menu (an eww overlay, see home/wm/hyprland/eww): Super+Escape toggles
-;; it. The script enters this submap when it opens the menu and leaves it
-;; whenever the menu closes, so the submap doesn't auto-reset: arrows have to
-;; keep working after the first press.
-(hl.bind (mod "ESCAPE") (hl.dsp.exec_cmd "powermenu"))
-(fn powermenu [args] (hl.dsp.exec_cmd (.. "powermenu " args)))
-(hl.define_submap "powermenu"
-  (fn []
-    ;; one key per tile: the [bracketed] letter in its label
-    (each [key action (pairs {:S "poweroff" :R "reboot" :H "hibernate"
-                              :L "lock" :U "suspend" :O "logout"
-                              :C "screenoff"})]
-      (hl.bind key (powermenu action)))
-    ;; or move the selection and run it
-    (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]
-      (hl.bind key (powermenu "move -1") {:repeating true}))
-    (each [_ key (ipairs ["RIGHT" "TAB"])]
-      (hl.bind key (powermenu "move 1") {:repeating true}))
-    (each [_ key (ipairs ["RETURN" "SPACE"])]
-      (hl.bind key (powermenu "activate")))
-    (hl.bind "ESCAPE" (powermenu "close"))
-    (hl.bind (mod "ESCAPE") (powermenu "close"))))
+;; The eww menus (see home/wm/hyprland/eww): SUPER + the toggle key opens and
+;; closes one. Its script enters this submap when it opens the menu and leaves
+;; it whenever the menu closes, so the submap doesn't auto-reset: arrows have
+;; to keep working after the first press. `tiles` maps a tile's own key to the
+;; script's arguments.
+(fn menu-submap [name toggle-key tiles]
+  (fn run [args] (hl.dsp.exec_cmd (.. name " " args)))
+  (hl.bind (mod toggle-key) (hl.dsp.exec_cmd name))
+  (hl.define_submap name
+    (fn []
+      (each [key args (pairs tiles)]
+        (hl.bind key (run args)))
+      ;; or move the selection and run it
+      (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]
+        (hl.bind key (run "move -1") {:repeating true}))
+      (each [_ key (ipairs ["RIGHT" "TAB"])]
+        (hl.bind key (run "move 1") {:repeating true}))
+      (each [_ key (ipairs ["RETURN" "SPACE"])]
+        (hl.bind key (run "activate")))
+      (hl.bind "ESCAPE" (run "close"))
+      (hl.bind (mod toggle-key) (run "close")))))
 
-;; Monitor menu (eww, same style): Super+M picks a monitor to move the focused
-;; workspace to. Same submap arrangement as the power menu.
-(hl.bind (mod "M") (hl.dsp.exec_cmd "monmenu"))
-(fn monmenu [args] (hl.dsp.exec_cmd (.. "monmenu " args)))
-(hl.define_submap "monmenu"
-  (fn []
-    ;; one key per tile: the [number] in its label
-    (for [i 1 9]
-      (hl.bind (tostring i) (monmenu (.. "pick " (- i 1)))))
-    (each [_ key (ipairs ["LEFT" "SHIFT + TAB"])]
-      (hl.bind key (monmenu "move -1") {:repeating true}))
-    (each [_ key (ipairs ["RIGHT" "TAB"])]
-      (hl.bind key (monmenu "move 1") {:repeating true}))
-    (each [_ key (ipairs ["RETURN" "SPACE"])]
-      (hl.bind key (monmenu "activate")))
-    (hl.bind "ESCAPE" (monmenu "close"))
-    (hl.bind (mod "M") (monmenu "close"))))
+;; Power menu; one key per tile: the [bracketed] letter in its label
+(menu-submap "powermenu" "ESCAPE"
+             {:S "poweroff" :R "reboot" :H "hibernate"
+              :L "lock" :U "suspend" :O "logout"
+              :C "screenoff"})
+
+;; Monitor menu: picks a monitor to move the focused workspace to. One key per
+;; tile: the [number] in its label
+(menu-submap "monmenu" "M"
+             (collect [_ i (ipairs [1 2 3 4 5 6 7 8 9])]
+               (tostring i) (.. "pick " (- i 1))))
 
 ;; The tailnet monitor (`tailtop`, from the bar's coding session dropdown): it stays up
 ;; while you work, so it doesn't take the keyboard and needs no submap.
@@ -265,8 +237,8 @@
 (local locked-repeating {:locked true :repeating true})
 (local locked {:locked true})
 
-(hl.bind "XF86AudioRaiseVolume"  (hl.dsp.exec_cmd "pamixer --increase 10")    locked-repeating)
-(hl.bind "XF86AudioLowerVolume"  (hl.dsp.exec_cmd "pamixer --decrease 10")    locked-repeating)
+(hl.bind "XF86AudioRaiseVolume"  (hl.dsp.exec_cmd "wpctl set-volume --limit 1.0 @DEFAULT_AUDIO_SINK@ 10%+") locked-repeating)
+(hl.bind "XF86AudioLowerVolume"  (hl.dsp.exec_cmd "wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%-") locked-repeating)
 (hl.bind "XF86MonBrightnessUp"   (hl.dsp.exec_cmd "brightness up 10")         locked-repeating)
 (hl.bind "XF86MonBrightnessDown" (hl.dsp.exec_cmd "brightness down 10")       locked-repeating) ; stops at 1%
 

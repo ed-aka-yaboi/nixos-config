@@ -1,13 +1,13 @@
 { pkgs, ... }:
 
 {
-
-  environment.systemPackages = with pkgs; [
-    virt-manager
-    spice-gtk
-  ];
+  environment.systemPackages = [ pkgs.virt-manager ];
 
   virtualisation = {
+    docker = {
+      enable = true;
+      enableOnBoot = false;
+    };
     libvirtd = {
       enable = true;
       qemu = {
@@ -19,18 +19,16 @@
 
     vmVariant = {
       virtualisation = {
-        memorySize = 16736;
+        memorySize = 16384;
         cores = 8;
         useNixStoreImage = true;
         writableStore = true;
+        qemu.options = [
+          "-device virtio-vga-gl"
+          "-display gtk,gl=on"
+          "-audio pa,model=hda"
+        ];
       };
-
-      virtualisation.qemu.options = [
-        "-device virtio-vga-gl"
-        "-display gtk,gl=on"
-        "-audio pa,model=hda"
-      ];
-
     };
   };
 }

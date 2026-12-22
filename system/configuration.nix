@@ -12,13 +12,6 @@ let
   keepGenerationsFor = "7d";
 in
 {
-  imports = [
-    ./wm/hyprland
-    ./virtualisation.nix
-    ./styling
-    ./boot-splash
-  ];
-
   nix = {
     package = pkgs.lix;
     settings = {
@@ -100,7 +93,6 @@ in
 
   time.timeZone = "Europe/London";
   i18n.defaultLocale = "en_GB.UTF-8";
-  console.keyMap = "us"; # tty
 
   hardware = {
     graphics.enable = true;
@@ -123,7 +115,6 @@ in
   services = {
     printing.enable = true;
     udisks2.enable = true;
-    fstrim.enable = true;
     # Emacs and its daemon unit stay installed, but the daemon isn't started
     # at login for now: Doom's config fails at startup, so the unit only ran
     # into its restart limit on every boot. `systemctl --user start emacs`
@@ -182,15 +173,9 @@ in
   # along. With "continue" only the process the kernel picked dies.
   systemd.user.settings.Manager.DefaultOOMPolicy = "continue";
 
-  virtualisation.docker = {
-    enable = true;
-    enableOnBoot = false;
-  };
-
   users.users = {
     ${config.my.user} = {
       isNormalUser = true;
-      shell = pkgs.bash;
       description = config.my.user;
       # No initial password: this repo is public. Set one when installing,
       # after nixos-install and before the reboot, or sudo and the lock
@@ -203,7 +188,7 @@ in
         "wireshark"
         "libvirtd"
       ];
-      openssh.authorizedKeys.keys = [ (import ./sshPub.nix) ];
+      openssh.authorizedKeys.keys = [ (import ./ssh-pub.nix) ];
       # The user's services run from boot and outlive every login, rather
       # than from first login to last logout: work sessions (home/
       # work-sessions) are a tmux server among them, and mustn't end
@@ -235,7 +220,8 @@ in
       enable = true;
       package = pkgs.wireshark; # the GUI too, not just wireshark-cli
     };
-    # run unpatched binaries; these are the libraries they get
+    # run unpatched binaries; these libraries add to the module's own base set
+    # (zlib, openssl, curl, systemd and others)
     nix-ld = {
       enable = true;
       libraries = with pkgs; [
@@ -245,7 +231,6 @@ in
         at-spi2-core
         cairo
         cups
-        curl
         expat
         fontconfig
         freetype
@@ -257,7 +242,6 @@ in
         libappindicator-gtk3
         libdrm
         libGL
-        libglvnd
         libnotify
         libpulseaudio
         libunwind
@@ -273,7 +257,6 @@ in
         libXi
         libxkbcommon
         libxkbfile
-        libxml2
         libXrandr
         libXrender
         libXScrnSaver
@@ -282,14 +265,9 @@ in
         mesa
         nspr
         nss
-        openssl
         pango
         pipewire
-        stdenv.cc.cc
-        stdenv.cc.cc.lib
-        systemd
         vulkan-loader
-        zlib
       ];
     };
   };
