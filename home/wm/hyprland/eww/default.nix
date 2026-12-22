@@ -78,6 +78,13 @@ let
     cp ${./scripts/host-stats.sh} $out
   '';
 
+  # This host first, as tailtop.sh lists them.
+  tailnetHosts = lib.unique ([ osConfig.networking.hostName ] ++ hosts);
+
+  # One host's width in px in the tailnet monitor; tailtop.sh works out from it
+  # how many fit next to each other.
+  hostWidth = 640;
+
   # Each dropdown's width in px: the yuck draws it this wide, and popup.sh
   # centres it under the pointer with the same number.
   dropdownWidth = {
@@ -93,6 +100,11 @@ let
 
   scripts = rec {
     throttle = script "throttle" [ ];
+    open-window = script "open-window" [
+      eww
+      pkgs.gnugrep
+      pkgs.coreutils
+    ];
     workspaces = script "workspaces" [
       throttle
       hyprland
@@ -156,7 +168,10 @@ let
       scriptWith "tailtop"
         [
           eww
+          hyprland
+          open-window
           popup
+          pkgs.tailscale
           pkgs.jq
           pkgs.bash
           pkgs.coreutils
@@ -166,9 +181,10 @@ let
           pkgs.openssh
         ]
         {
-          HOSTS = lib.concatStringsSep " " hosts;
+          HOSTS = lib.concatStringsSep " " tailnetHosts;
           THIS_HOST = osConfig.networking.hostName;
           HOST_STATS = "${hostStats}";
+          CELL_WIDTH = hostWidth;
         };
     network = script "network" [
       pkgs.networkmanager
@@ -209,6 +225,7 @@ let
       pkgs.coreutils
     ];
     popup = scriptWith "popup" [
+      open-window
       wifi-menu
       hyprland
       pkgs.jq
@@ -308,6 +325,7 @@ let
     ];
     powermenu = script "powermenu" [
       claude-progress # is anything running?
+      open-window
       eww
       hyprland
       pkgs.jq
@@ -317,6 +335,7 @@ let
       pkgs.uwsm
     ];
     monmenu = script "monmenu" [
+      open-window
       eww
       hyprland
       pkgs.jq
@@ -355,7 +374,8 @@ let
     }
     // {
       # JSON in a yuck string
-      tailnet-hosts = builtins.toJSON (builtins.toJSON hosts);
+      tailnet-hosts = builtins.toJSON (builtins.toJSON tailnetHosts);
+      host-width = toString hostWidth;
     }
     // lib.mapAttrs' (name: px: lib.nameValuePair "${name}-width" (toString px)) dropdownWidth
   );

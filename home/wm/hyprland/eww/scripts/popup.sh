@@ -3,8 +3,9 @@
 #   popup hover NAME MONITOR   pointer entered a bar module: after a short
 #                              dwell, open NAME under the pointer
 #   popup keep                 pointer is over a dropdown: cancel a pending close
-#   popup leave                pointer left a module or dropdown: close after a
-#                              grace period (unless it came back)
+#   popup leave AREA           pointer left AREA, "NAME MONITOR" for a module or
+#                              "dropdown": close after a grace period (unless it
+#                              came back)
 #   popup open NAME MONITOR    click on a module: open now, or close it if it
 #                              has been open for a moment
 #   popup close                close everything
@@ -12,6 +13,12 @@
 # Every hover/keep/leave bumps a counter; a delayed open/close only happens if
 # nothing else happened in between. That is what lets the pointer travel from
 # a module down into its dropdown, and briefly overshoot, without it closing.
+#
+# eww runs each of these as a process of its own, so crossing from one area to
+# the next starts a `leave` and a `hover` or `keep` at once, and either may get
+# here first. So the area entered last is written down, and leaving any other
+# one means nothing. Within one area the order can still be wrong; there, the
+# delayed action looks at where the pointer really is.
 #
 # Each eww/hyprctl call costs 15-35ms, so the paths below make as few as
 # possible: one `active-windows`, one batched `update`.
@@ -26,10 +33,17 @@ settle=700 # ms: a click this soon after hovering opened it doesn't close it
 # DROPDOWN_WIDTH (name -> px) comes from eww/default.nix, which also gives the
 # yuck its widths, so the centring below always matches what eww draws.
 
-bump() { # increment the event counter and print it
+# Note an event: increment the counter and print it. `enter AREA` makes AREA
+# the one the pointer is in; `leave AREA` fails if it isn't that one.
+bump() { # enter|leave AREA
   local n=0
   exec 8>"$state/lock"
   flock 8
+  if [[ $1 == enter ]]; then
+    echo "$2" >"$state/area"
+  elif [[ $(cat "$state/area" 2>/dev/null) != "$2" ]]; then
+    return 1
+  fi
   if [[ -s $state/token ]]; then
     n=$(<"$state/token")
   fi
@@ -41,6 +55,36 @@ bump() { # increment the event counter and print it
 
 current_token() {
   cat "$state/token" 2>/dev/null || echo 0
+}
+
+# Opening and closing take a few eww calls, so only one process at a time may
+# do them: two at once would each see no dropdown open, and leave both up.
+# (The lock is let go of when the process ends.)
+take_turn() {
+  exec 7>"$state/turn"
+  flock 7
+}
+
+# Is the pointer over a layer surface with this namespace?
+pointer_over() { # NAMESPACE
+  jq -en --arg ns "$1" --argjson layers "$(hyprctl -j layers)" --argjson c "$(hyprctl -j cursorpos)" '
+    any($layers[].levels[][] | select(.namespace == $ns);
+      $c.x >= .x and $c.x < .x + .w and $c.y >= .y and $c.y < .y + .h)' >/dev/null
+}
+
+# After the grace period, if nothing else happened: close the dropdown, unless
+# the pointer is over it. After a `leave` that means it is back, or on a window
+# covering part of the dropdown, so keep looking; after a `keep` it is where it
+# should be, and a `leave` will follow.
+close_later() { # keep|leave TOKEN
+  while sleep "$grace" && [[ $(current_token) == "$2" ]]; do
+    if pointer_over eww-dropdown; then
+      if [[ $1 == keep ]]; then return 0; else continue; fi
+    fi
+    take_turn
+    if [[ $(current_token) == "$2" ]] && ! form_open; then close_all; fi
+    return 0
+  done
 }
 
 valid() { # NAME MONITOR
@@ -86,7 +130,7 @@ now_ms() { echo $((${EPOCHREALTIME//[!0-9]/} / 1000)); }
 
 # A half-filled Wi-Fi form keeps the dropdown until it's submitted or cancelled.
 form_open() {
-  [[ $(eww get wifi_form 2>/dev/null | jq -r '.ssid // ""') != "" ]]
+  [[ " $(open_popups | tr '\n' ' ') " == *" wifi-menu "* && $(eww get wifi_form 2>/dev/null | jq -r '.ssid // ""') != "" ]]
 }
 
 # Is NAME open on MONITOR, and has it been for longer than a click takes?
@@ -118,51 +162,51 @@ open_at_pointer() { # NAME MONITOR
     eww close "${ids[@]}" >/dev/null 2>&1 || true
   fi
   reset_state
-  eww --no-daemonize open "$name" --arg monitor="$monitor" --arg x="${x}px"
+  open-window "$name" --arg monitor="$monitor" --arg x="${x}px"
   echo "$name $monitor" >"$state/open"
   now_ms >"$state/opened-at"
   if [[ $name == wifi-menu ]]; then
-    wifi-menu scan auto
+    wifi-menu scan auto 7>&- # it goes on for a while; don't hold the lock
   fi
 }
 
 case ${1:-} in
   hover)
     valid "${2:-}" "${3:-}"
-    t=$(bump)
+    t=$(bump enter "$2 $3")
     (
       sleep "$dwell"
-      [[ $(current_token) == "$t" ]] || exit 0
+      [[ $(current_token) == "$t" ]] && pointer_over eww-bar || exit 0
+      take_turn
+      [[ $(current_token) == "$t" ]] && ! form_open || exit 0
       open_at_pointer "$2" "$3"
     ) &
     ;;
   keep)
-    bump >/dev/null
+    t=$(bump enter dropdown)
+    close_later keep "$t" &
     ;;
   leave)
-    t=$(bump)
-    (
-      sleep "$grace"
-      [[ $(current_token) == "$t" ]] || exit 0
-      mapfile -t ids < <(open_popups)
-      if [[ " ${ids[*]} " == *" wifi-menu "* ]] && form_open; then
-        exit 0
-      fi
-      close_ids "${ids[@]}"
-    ) &
+    t=$(bump leave "${*:2}") || exit 0
+    close_later leave "$t" &
     ;;
   open)
     valid "${2:-}" "${3:-}"
-    bump >/dev/null
+    bump enter "$2 $3" >/dev/null
+    take_turn
     if settled "$2" "$3"; then
-      if [[ $2 != wifi-menu ]] || ! form_open; then close_all; fi
+      if ! form_open; then close_all; fi
     else
       open_at_pointer "$2" "$3"
     fi
     ;;
-  close) close_all ;;
+  close)
+    bump enter none >/dev/null # nothing pending may open or close one later
+    take_turn
+    close_all
+    ;;
   *)
-    echo "usage: popup hover|open NAME MONITOR | popup keep|leave|close" >&2
+    echo "usage: popup hover|open NAME MONITOR | popup leave AREA | popup keep|close" >&2
     exit 2
     ;;
 esac

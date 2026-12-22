@@ -12,6 +12,7 @@
 #                        machine, the menu says so, and reboot and poweroff
 #                        picked in it want a second press.
 #   powermenu move N     move the selection N tiles (wraps around)
+#   powermenu hover N    select tile N, now that the pointer is on it
 #   powermenu activate   run the selected tile's action
 #   powermenu uptime     "up 3h 12m", for the menu header
 
@@ -27,9 +28,11 @@ is_open() {
   eww active-windows | grep -q '^powermenu:'
 }
 
+# The submap first: were this cut short, better a menu without its keys than
+# the keys (S shuts down) without a menu.
 close() {
+  submap reset || true
   eww close powermenu >/dev/null 2>&1 || true
-  submap reset
 }
 
 open() {
@@ -39,8 +42,8 @@ open() {
   [[ $tasks =~ ^[0-9]+$ ]] || tasks=0
   monitor=$(hyprctl -j monitors | jq -r 'first(.[] | select(.focused)) | .name')
   # start on lock, the harmless one
-  eww update pm_selected=0 pm_confirm="" pm_tasks="$tasks"
-  eww --no-daemonize open powermenu --arg monitor="$monitor" >/dev/null
+  eww update pm_selected=0 pm_confirm="" pm_tasks="$tasks" pm_pointer="$(hyprctl cursorpos)"
+  open-window powermenu --arg monitor="$monitor"
   submap powermenu
 }
 
@@ -54,6 +57,12 @@ selected() {
 move() { # N
   local n=${#actions[@]}
   eww update pm_confirm="" pm_selected=$(((($(selected) + $1) % n + n) % n))
+}
+
+# The menu may open with a tile right under the pointer, which counts as
+# hovering it. That mustn't select it: Enter would then hibernate, not lock.
+hover() { # N
+  [[ $(hyprctl cursorpos) == "$(eww get pm_pointer)" ]] || eww update pm_selected="$1"
 }
 
 # May ACTION run now? Not at the first press in the menu while AI tasks run
@@ -117,7 +126,7 @@ uptime_text() {
 
 usage() {
   local IFS='|'
-  echo "usage: powermenu [toggle|close|move N|activate|uptime|${actions[*]}]" >&2
+  echo "usage: powermenu [toggle|close|move N|hover N|activate|uptime|${actions[*]}]" >&2
   exit 2
 }
 
@@ -127,6 +136,10 @@ case ${1:-toggle} in
   move)
     [[ ${2:-} =~ ^-?[0-9]+$ ]] || usage
     move "$2"
+    ;;
+  hover)
+    [[ ${2:-} =~ ^[0-9]+$ ]] || usage
+    hover "$2"
     ;;
   activate) run "${actions[$(selected)]}" ;;
   lock | screenoff | suspend | hibernate | logout | reboot | poweroff) run "$1" ;;

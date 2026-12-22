@@ -21,8 +21,8 @@ is_open() {
 }
 
 close() {
+  submap reset || true
   eww close monmenu >/dev/null 2>&1 || true
-  submap reset
 }
 
 # The tiles: every enabled monitor but the focused one, left to right, as
@@ -53,7 +53,7 @@ open() {
   fi
   eww update mm_selected=0 mm_targets="$tiles" \
     mm_workspace="$(jq -r .workspace <<<"$here")"
-  eww --no-daemonize open monmenu --arg monitor="$(jq -r .name <<<"$here")" >/dev/null
+  open-window monmenu --arg monitor="$(jq -r .name <<<"$here")"
   submap monmenu
 }
 

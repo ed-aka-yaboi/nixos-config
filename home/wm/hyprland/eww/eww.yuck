@@ -101,9 +101,9 @@
 (deflisten notifications :initial "[]" "@dnd@ list")
 
 ;; Every host's load, for the coding session dropdown and the tailtop window: only
-;; measured while one of them is open. The hosts themselves are constants, so
-;; their rows are there from the start and aren't rebuilt every 2 seconds.
-(defvar tailnet_hosts @tailnet-hosts@)
+;; measured while one of them is open. The names come apart from the figures, so
+;; the rows are only rebuilt when a machine joins or leaves, not every 2 seconds.
+(deflisten tailnet_hosts :initial @tailnet-hosts@ "@tailtop@ hosts")
 (deflisten tailnet :initial "{}" "@tailtop@ watch")
 
 ;; Wi-Fi
@@ -150,42 +150,42 @@
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
   :focusable "ondemand" ; so the password field can take the keyboard
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (wifi-menu))
 
 (defwindow bt-menu [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (bt-menu))
 
 (defwindow audio-menu [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (audio-menu))
 
 (defwindow idle-menu [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (idle-menu :monitor monitor))
 
 (defwindow brightness-menu [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (brightness-menu))
 
 (defwindow calendar [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (dropdown :width @calendar-width@
     (box :class "menu-header" :space-evenly false
       (label :class "menu-title" :hexpand true :xalign 0
@@ -197,14 +197,14 @@
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (progress-menu))
 
 (defwindow claude-menu [monitor x]
   :monitor monitor
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
-  :namespace "eww-popup"
+  :namespace "eww-dropdown"
   (claude-menu))
 
 ;; Questions from Claude sessions (`claude-ask`): one card in the top-right
@@ -223,7 +223,7 @@
   :geometry (geometry :x "12px" :y "44px" :width "440px" :anchor "top right")
   :stacking "overlay"
   :focusable "ondemand"
-  :namespace "eww-popup"
+  :namespace "eww-ask"
   (box :class "popup claude-ask" :orientation "v" :space-evenly false :spacing 8
     (box :class "menu-header" :space-evenly false :spacing 4
       (label :class "menu-title" :hexpand true :xalign 0 :limit-width 34
@@ -361,6 +361,7 @@
 ;; tile is ever highlighted. The tile order here is the order in `powermenu`.
 (defpoll pm_uptime :interval "60s" "@powermenu@ uptime")
 (defvar pm_selected 0)
+(defvar pm_pointer "") ; where the pointer was when the menu opened
 (defvar pm_tasks 0)    ; AI tasks running here when the menu opened
 (defvar pm_confirm "") ; reboot | poweroff: pressed once, waiting for the second
 
@@ -374,7 +375,7 @@
   :exclusive false
   :focusable "exclusive" ; modal: all keys come here (Hyprland's binds still fire)
   :namespace "eww-powermenu"
-  (eventbox :onclick "@powermenu@ close"
+  (eventbox :timeout "3s" :onclick "@powermenu@ close"
     (box :class "pm-backdrop"
       (box :class "pm-card" :orientation "v" :space-evenly false :halign "center" :valign "center"
         (box :class "menu-header" :space-evenly false
@@ -393,7 +394,7 @@
                  :text "${pm_tasks} AI task${pm_tasks == 1 ? '' : 's'} running here${pm_confirm == 'reboot' ? ': press again to reboot anyway' : pm_confirm == 'poweroff' ? ': press again to shut down anyway' : ''}"))))))
 
 (defwidget pm-tile [index action icon label ?tone]
-  (eventbox :onhover "@eww@ update pm_selected=${index}"
+  (eventbox :timeout "3s" :onhover "@powermenu@ hover ${index}"
     (button :class "pm-tile ${tone} ${pm_selected == index ? 'selected' : ''}"
             :timeout "3s"
             :onclick "@powermenu@ ${action}"
@@ -417,7 +418,7 @@
   :exclusive false
   :focusable "exclusive"
   :namespace "eww-powermenu"
-  (eventbox :onclick "@monmenu@ close"
+  (eventbox :timeout "3s" :onclick "@monmenu@ close"
     (box :class "pm-backdrop"
       (box :class "pm-card" :orientation "v" :space-evenly false :halign "center" :valign "center"
         (box :class "menu-header" :space-evenly false
@@ -437,7 +438,13 @@
 ;; host, side by side. It stays up while you work: it never takes the keyboard,
 ;; and only covers what is under it. Escape closes it (hyprland.fnl binds that
 ;; while this window's namespace is on the screen).
-(defwindow tailtop [monitor]
+;;
+;; `tailtop toggle` works out how many hosts fit next to each other (:cols) and
+;; how high the grid can get (:height). When the hosts need more than one row,
+;; each shows only its meters; click one for its processes.
+(defvar tailtop_host "")
+(defvar tailtop_monitor "") ; where it was opened
+(defwindow tailtop [monitor cols height]
   :monitor monitor
   :geometry (geometry :anchor "center")
   :stacking "overlay"
@@ -447,14 +454,30 @@
       (label :class "menu-title" :hexpand true :xalign 0 :text "tailnet")
       (label :class "pm-uptime" :text "esc closes")
       (button :class "ask-dismiss" :timeout "3s" :onclick "@tailtop@ close" "✕"))
-    (box :class "hosts" :space-evenly false :spacing 24
-      (for name in tailnet_hosts
-        (box :orientation "v" :space-evenly false
-          (host-vitals :name name)
-          (label :class "procs-head" :xalign 0 :unindent false
-                 :text " CPU%  MEM%    RES  USER     COMMAND")
-          (label :class "procs" :xalign 0 :yalign 0 :unindent false
-                 :text {tailnet?.[name]?.procs ?: ""}))))))
+    ;; about 230px for a row of meters, 40px for one where no host has any, and
+    ;; 340px for a process list
+    (host-grid :cols cols :height height
+               :rows {ceil(arraylength(tailnet_hosts) / cols)}
+               :content {jq(tailnet, ". as $t | ${tailnet_hosts} as $h | [range(0; $h | length; ${cols}) as $i | if any($h[$i:$i + ${cols}][]; $t[.].online?) then 230 else 40 end] | add")
+                         + (arraylength(tailnet_hosts) <= cols || tailtop_host != "" ? 340 : 0)})))
+
+(defwidget host-grid [cols height rows content]
+  (scroll :hscroll false :vscroll {content > height} :height {content > height ? height : -1}
+    (box :class "hosts" :orientation "v" :space-evenly false :spacing 16
+      (for row in {jq(tailnet_hosts, "[range(0; length; ${cols}) as $i | .[$i:$i + ${cols}]]")}
+        (box :space-evenly false :spacing 24
+          (for name in row
+            (button :class "host" :width @host-width@ :valign "start" :timeout "2s"
+                    :onclick {rows == 1 ? "" : "@eww@ update tailtop_host=${tailtop_host == name ? '' : name}"}
+              (box :orientation "v" :space-evenly false
+                (host-vitals :name name)
+                (revealer :reveal {(rows == 1 || tailtop_host == name) && (tailnet?.[name]?.online ?: false)}
+                          :transition "slidedown" :duration "0ms"
+                  (box :orientation "v" :space-evenly false
+                    (label :class "procs-head" :xalign 0 :unindent false
+                           :text " CPU%  MEM%    RES  USER     COMMAND")
+                    (label :class "procs" :xalign 0 :yalign 0 :unindent false
+                           :text {tailnet?.[name]?.procs ?: ""})))))))))))
 
 ;;; Bar ------------------------------------------------------------------------
 
@@ -496,7 +519,7 @@
 
 (defwidget clock [monitor]
   (eventbox :onhover "@popup@ hover calendar ${monitor}"
-            :onhoverlost "@popup@ leave"
+            :onhoverlost "@popup@ leave calendar ${monitor}"
     (button :class "seg clock" :timeout "3s"
             :onclick "@popup@ open calendar ${monitor}"
       (box :space-evenly false :spacing 6
@@ -513,7 +536,7 @@
 ;; neighbours and moving the slider under the pointer.)
 (defwidget idle-toggle [monitor]
   (eventbox :onhover "@popup@ hover idle-menu ${monitor}"
-            :onhoverlost "@popup@ leave"
+            :onhoverlost "@popup@ leave idle-menu ${monitor}"
     (box :space-evenly false
       (button :class "seg idle ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
               :onclick "@idle@ toggle"
@@ -556,7 +579,7 @@
 (defwidget ai-progress [monitor]
   (revealer :reveal {ai_progress.count > 0} :transition "slideleft" :duration "0ms"
     (eventbox :onhover "@popup@ hover progress-menu ${monitor}"
-              :onhoverlost "@popup@ leave"
+              :onhoverlost "@popup@ leave progress-menu ${monitor}"
       (box :class "seg progress ${ai_progress.summary.state}" :space-evenly false :spacing 6
         (label :class "icon" :text {ai_progress.summary.icon})
         (box :space-evenly false
@@ -566,7 +589,7 @@
 
 (defwidget claude-usage [monitor]
   (eventbox :onhover "@popup@ hover claude-menu ${monitor}"
-            :onhoverlost "@popup@ leave"
+            :onhoverlost "@popup@ leave claude-menu ${monitor}"
     (box :class "seg claude ${claude.level}" :space-evenly false :spacing 6
       (label :class "icon" :text {claude.icon}) ; 5h / 7d: which limit the number is
       (label :class "pct" :text {claude.text}))))
@@ -574,7 +597,7 @@
 (defwidget volume-control [monitor]
   (eventbox :onscroll "@volume@ {}"
             :onhover "@popup@ hover audio-menu ${monitor}"
-            :onhoverlost "@popup@ leave"
+            :onhoverlost "@popup@ leave audio-menu ${monitor}"
     (button :class "seg volume ${volume.muted ? 'muted' : ''}" :timeout "3s"
             :onclick "@popup@ open audio-menu ${monitor}"
             :onrightclick "@volume@ mute"
@@ -595,7 +618,7 @@
   (revealer :reveal {brightness.available} :transition "slideleft" :duration "0ms"
     (eventbox :onscroll "@brightness@ {}"
               :onhover "@popup@ hover brightness-menu ${monitor}"
-              :onhoverlost "@popup@ leave"
+              :onhoverlost "@popup@ leave brightness-menu ${monitor}"
       (button :class "seg" :timeout "3s"
               :onclick "@popup@ open brightness-menu ${monitor}"
         (box :space-evenly false :spacing 6
@@ -605,7 +628,7 @@
 (defwidget bluetooth-status [monitor]
   (revealer :reveal {bluetooth.available} :transition "slideleft" :duration "0ms"
     (eventbox :onhover "@popup@ hover bt-menu ${monitor}"
-              :onhoverlost "@popup@ leave"
+              :onhoverlost "@popup@ leave bt-menu ${monitor}"
       (button :class "seg bluetooth ${bluetooth.state}" :timeout "5s"
               :onclick "@popup@ open bt-menu ${monitor}"
               :onrightclick "@bluetooth@ toggle"
@@ -618,7 +641,7 @@
 
 (defwidget network-status [monitor]
   (eventbox :onhover "@popup@ hover wifi-menu ${monitor}"
-            :onhoverlost "@popup@ leave"
+            :onhoverlost "@popup@ leave wifi-menu ${monitor}"
     (button :class "seg network ${network.state}" :timeout "3s"
             :onclick "@popup@ open wifi-menu ${monitor}"
             :onrightclick "uwsm app -- ghostty -e nmtui &"
@@ -641,8 +664,15 @@
 ;; Every dropdown keeps itself open while the pointer is on it and closes
 ;; shortly after the pointer leaves (see `popup`).
 (defwidget dropdown [width]
-  (eventbox :onhover "@popup@ keep" :onhoverlost "@popup@ leave"
+  (eventbox :onhover "@popup@ keep" :onhoverlost "@popup@ leave dropdown"
     (box :class "popup" :orientation "v" :space-evenly false :spacing 4 :width width
+      (children))))
+
+;; A list of COUNT rows, each HEIGHT px, that scrolls once there are more than
+;; MAX of them.
+(defwidget capped [count max height]
+  (scroll :hscroll false :vscroll {count > max} :height {count > max ? max * height : -1}
+    (box :orientation "v" :space-evenly false
       (children))))
 
 (defwidget menu-status [status]
@@ -683,27 +713,29 @@
         "󰐕"))
     (revealer :reveal {sessions.count == 0} :transition "slidedown" :duration "0ms"
       (label :class "menu-empty" :xalign 0 :text "none running"))
-    (box :orientation "v" :space-evenly false
-      (for s in {sessions.sessions}
-        (button :class "row ${s.open ? 'active' : ''} ${s.bell ? 'waiting' : ''}" :timeout "3s"
-                :onclick "@popup@ close; @sessions@ open ${s.args}"
-          (box :space-evenly false :spacing 10
-            (label :class "row-icon" :text {s.bell ? "󰂞" : "󰆍"})
-            (label :class "row-name" :hexpand true :xalign 0 :limit-width 22 :text {s.project})
-            (label :class "row-tag" :text "${s.bell ? 'bell · ' : s.open ? 'open · ' : ''}${s.host}")))))
+    (capped :count {arraylength(sessions.sessions)} :max 6 :height 30
+      (box :orientation "v" :space-evenly false
+        (for s in {sessions.sessions}
+          (button :class "row ${s.open ? 'active' : ''} ${s.bell ? 'waiting' : ''}" :timeout "3s"
+                  :onclick "@popup@ close; @sessions@ open ${s.args}"
+            (box :space-evenly false :spacing 10
+              (label :class "row-icon" :text {s.bell ? "󰂞" : "󰆍"})
+              (label :class "row-name" :hexpand true :xalign 0 :limit-width 22 :text {s.project})
+              (label :class "row-tag" :text "${s.bell ? 'bell · ' : s.open ? 'open · ' : ''}${s.host}"))))))
     (box :orientation "v" :space-evenly false
       (for note in {sessions.notes}
         (label :class "menu-empty" :xalign 0 :text note)))
 
     (label :class "menu-section" :xalign 0 :text "machines")
-    (box :orientation "v" :space-evenly false
-      (for name in tailnet_hosts
-        (box :class "row" :space-evenly false :spacing 10
-          (label :class "row-name" :hexpand true :xalign 0 :text name)
-          (label :class "row-tag"
-                 :text {tailnet?.[name]?.online ?: false
-                        ? "cpu ${tailnet?.[name]?.cpu ?: 0}% · mem ${tailnet?.[name]?.mem ?: 0}% · ${tailnet?.[name]?.temp ?: ''}"
-                        : (tailnet?.[name] ?: "") == "" ? "asking…" : "offline"}))))
+    (capped :count {arraylength(tailnet_hosts)} :max 8 :height 30
+      (box :orientation "v" :space-evenly false
+        (for name in tailnet_hosts
+          (box :class "row" :space-evenly false :spacing 10
+            (label :class "row-name" :hexpand true :xalign 0 :limit-width 16 :text name)
+            (label :class "row-tag"
+                   :text {tailnet?.[name]?.online ?: false
+                          ? "cpu ${tailnet?.[name]?.cpu ?: 0}% · mem ${tailnet?.[name]?.mem ?: 0}% · ${tailnet?.[name]?.temp ?: ''}"
+                          : tailnet?.[name]?.note ?: "asking…"})))))
     (button :class "btn wide" :timeout "3s" :onclick "@tailtop@ toggle ${monitor}"
       "󰍹  open tailnet monitor")
     (revealer :reveal {peers.available} :transition "slidedown" :duration "0ms"
@@ -784,9 +816,10 @@
       (label :class "menu-title" :hexpand true :xalign 0 :text "ai tasks"))
     (revealer :reveal {arraylength(ai_tasks) == 0} :transition "slidedown" :duration "0ms"
       (label :class "menu-empty" :xalign 0 :text "nothing running"))
-    (box :orientation "v" :space-evenly false :spacing 8
-      (for task in ai_tasks
-        (progress-row :task task)))))
+    (capped :count {arraylength(ai_tasks)} :max 8 :height 88
+      (box :orientation "v" :space-evenly false :spacing 8
+        (for task in ai_tasks
+          (progress-row :task task))))))
 
 (defwidget progress-row [task]
   (box :class "task ${ai_progress.tasks?.[task.id]?.state ?: ''}"
@@ -809,7 +842,7 @@
       (label :class "row-tag"
              :text {tailnet?.[name]?.online ?: false
                     ? "up ${tailnet?.[name]?.up ?: ''} · ${tailnet?.[name]?.temp ?: ''}"
-                    : (tailnet?.[name] ?: "") == "" ? "asking…" : "offline"}))
+                    : tailnet?.[name]?.note ?: "asking…"}))
     (revealer :reveal {tailnet?.[name]?.online ?: false} :transition "slidedown" :duration "0ms"
       (box :orientation "v" :space-evenly false
         (label :class "cores" :xalign 0 :text {tailnet?.[name]?.cores ?: ""})
@@ -996,22 +1029,23 @@ __EWW_END_OF_INPUT__"))
             (bt-row :dev dev)))
         (revealer :reveal {bt_show_all || bt_list.scanning}
                   :transition "slidedown" :duration "150ms"
-          (box :orientation "v" :space-evenly false
-            (label :class "menu-section" :xalign 0 :text "paired")
-            (revealer :reveal {arraylength(bt_list.others) == 0} :transition "slidedown" :duration "0ms"
-              (label :class "menu-empty" :xalign 0
-                     :text "no other paired devices"))
+          (capped :count {arraylength(bt_list.others) + arraylength(bt_list.found)} :max 8 :height 30
             (box :orientation "v" :space-evenly false
-              (for dev in {bt_list.others}
-                (bt-row :dev dev)))
-            (label :class "menu-section" :xalign 0
-                   :text {bt_list.scanning ? "nearby · scanning…" : "nearby"})
-            (revealer :reveal {arraylength(bt_list.found) == 0} :transition "slidedown" :duration "0ms"
-              (label :class "menu-empty" :xalign 0
-                     :text {bt_list.scanning ? "put your device in pairing mode" : "scan (󰍉) to find new devices"}))
-            (box :orientation "v" :space-evenly false
-              (for dev in {bt_list.found}
-                (bt-row :dev dev)))))))
+              (label :class "menu-section" :xalign 0 :text "paired")
+              (revealer :reveal {arraylength(bt_list.others) == 0} :transition "slidedown" :duration "0ms"
+                (label :class "menu-empty" :xalign 0
+                       :text "no other paired devices"))
+              (box :orientation "v" :space-evenly false
+                (for dev in {bt_list.others}
+                  (bt-row :dev dev)))
+              (label :class "menu-section" :xalign 0
+                     :text {bt_list.scanning ? "nearby · scanning…" : "nearby"})
+              (revealer :reveal {arraylength(bt_list.found) == 0} :transition "slidedown" :duration "0ms"
+                (label :class "menu-empty" :xalign 0
+                       :text {bt_list.scanning ? "put your device in pairing mode" : "scan (󰍉) to find new devices"}))
+              (box :orientation "v" :space-evenly false
+                (for dev in {bt_list.found}
+                  (bt-row :dev dev))))))))
     (menu-status :status bt_status)))
 
 (defwidget bt-row [dev]
@@ -1026,7 +1060,9 @@ __EWW_END_OF_INPUT__"))
         (label :class "row-tag" :text {dev.tag})))))
 
 ;; Sound: master volume, output, input. Hover the master slider for the
-;; per-app mixer, the output/input lines for their device lists.
+;; per-app mixer, the output/input lines for their device lists. (The sliders
+;; end at 100: given more, GTK moves them back there, which eww takes for a
+;; drag, and a volume above 100% would be set to 100%.)
 (defwidget audio-menu []
   (dropdown :width @audio-menu-width@
     (box :class "menu-header" :space-evenly false :spacing 8
@@ -1041,7 +1077,7 @@ __EWW_END_OF_INPUT__"))
                   :onclick "@volume@ mute"
             {volume.icon})
           (scale :hexpand true :min 0 :max 101 :round-digits 0
-                 :value {volume.volume}
+                 :value {min(volume.volume, 100)}
                  :onchange "@volume@ set {}")
           (label :class "pct" :xalign 1 :text "${volume.volume}%"))
         (revealer :reveal audio_show_apps :transition "slidedown" :duration "150ms"
@@ -1083,7 +1119,7 @@ __EWW_END_OF_INPUT__"))
             (box :class "level mic ${audio_mic.muted ? 'muted' : ''}" :space-evenly false :spacing 8
               (label :class "mute-btn" :text {audio_mic.icon})
               (scale :hexpand true :min 0 :max 101 :round-digits 0
-                     :value {audio_mic.volume}
+                     :value {min(audio_mic.volume, 100)}
                      :onchange "@audio-menu@ mic-set {}")
               (label :class "pct" :xalign 1 :text "${audio_mic.volume}%"))
             (box :orientation "v" :space-evenly false
@@ -1115,6 +1151,6 @@ ${dev.name}" : "nothing plugged in"}
               :onclick "@audio-menu@ app-mute ${app.id}"
         {(audio_levels?.[app.id]?.muted ?: false) ? "󰝟" : "󰕾"})
       (scale :hexpand true :min 0 :max 101 :round-digits 0
-             :value {audio_levels?.[app.id]?.volume ?: 0}
+             :value {min(audio_levels?.[app.id]?.volume ?: 0, 100)}
              :onchange "@audio-menu@ app-volume ${app.id} {}")
       (label :class "pct" :xalign 1 :text "${audio_levels?.[app.id]?.volume ?: 0}%"))))

@@ -152,6 +152,10 @@ button.seg:hover {
   color: $sub;
 }
 
+.host:hover .task-name {
+  color: $bright;
+}
+
 .tailtop .hosts {
   padding: 6px 4px 0 4px;
 }
@@ -782,7 +786,8 @@ calendar {
   font-size: 0.9em;
 }
 
-.ask-scroll scrollbar {
+.ask-scroll scrollbar,
+.tailtop scrollbar {
   min-width: 4px;
 
   slider {
