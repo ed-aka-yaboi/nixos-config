@@ -7,8 +7,11 @@
 #                  moving) or "inuse" (a remote build or a download from a
 #                  peer's cache is running right now) or "offline" (allowed,
 #                  but Tailscale sees none of them). text says which: "local
-#                  only", the peers online, or "<peer> offline"
+#                  only", "metered", the peers online, or "<peer> offline"
 #   peers toggle   switch it on/off
+
+# On a metered connection nix-peer-metered (system/nix-peers.nix) switches it
+# off by itself, writing "metered" in the flag file, and on again afterwards.
 
 flag=/var/lib/nix-peer-use/off
 builders=/run/nix-peer-builders
@@ -22,8 +25,13 @@ status() {
   local state tooltip text online use host procs units building=false downloading=false
   if [[ -e $flag ]]; then
     state=off
-    text="local only"
-    tooltip="Off: builds and downloads stay on this machine. Click to allow the other machines."
+    if [[ $(cat "$flag" 2>/dev/null) == metered ]]; then
+      text="metered"
+      tooltip="Off by itself, because this connection is metered. Back on when it isn't."
+    else
+      text="local only"
+      tooltip="Off: builds and downloads stay on this machine"
+    fi
   else
     online=$(tailscale status --json 2>/dev/null | jq -r '
       [.Peer[]? | select(.Online) | .HostName | ascii_downcase]
@@ -55,7 +63,6 @@ status() {
       host=${host%.use}
       tooltip+=$'\n'"$host: $(<"$use")"
     done
-    tooltip+=$'\n'"Click to turn off, e.g. on a metered connection."
   fi
   jq -nc --arg state "$state" --arg tooltip "$tooltip" --arg text "$text" '{
       available: true,

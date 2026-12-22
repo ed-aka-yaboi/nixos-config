@@ -51,7 +51,7 @@ let
     wifi-menu = 400;
     bt-menu = 340;
     audio-menu = 360;
-    idle-menu = 360;
+    idle-menu = 420;
     brightness-menu = 300;
     claude-menu = 360;
     progress-menu = 420;
@@ -90,6 +90,56 @@ let
       ];
       runtimeEnv.PEERS = lib.concatStringsSep " " (lib.remove osConfig.networking.hostName hosts);
       text = builtins.readFile ./scripts/peers.sh;
+    };
+    health = script "health" [
+      powermenu
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.less
+      pkgs.systemd
+      pkgs.uwsm
+    ];
+    dnd = script "dnd" [
+      eww
+      config.services.dunst.package
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    # work-host comes from the profile on PATH, as in claude-ask-hook
+    sessions = pkgs.writeShellApplication {
+      name = "sessions";
+      runtimeInputs = [
+        pkgs.jq
+        pkgs.coreutils
+        pkgs.openssh
+        pkgs.uwsm
+      ];
+      runtimeEnv = {
+        HOSTS = lib.concatStringsSep " " hosts;
+        THIS_HOST = osConfig.networking.hostName;
+        WORK = "${config.home.profileDirectory}/bin/work";
+      };
+      text = builtins.readFile ./scripts/sessions.sh;
+    };
+    tailtop = pkgs.writeShellApplication {
+      name = "tailtop";
+      runtimeInputs = [
+        eww
+        popup
+        pkgs.jq
+        pkgs.bash
+        pkgs.coreutils
+        pkgs.gawk
+        pkgs.gnugrep
+        pkgs.procps
+        pkgs.openssh
+      ];
+      runtimeEnv = {
+        HOSTS = lib.concatStringsSep " " hosts;
+        THIS_HOST = osConfig.networking.hostName;
+        HOST_STATS = "${./scripts/host-stats.sh}";
+      };
+      text = builtins.readFile ./scripts/tailtop.sh;
     };
     network = script "network" [
       pkgs.networkmanager
@@ -244,6 +294,12 @@ let
       idle = getExe scripts.idle;
       peers = getExe scripts.peers;
       claude = getExe scripts.claude;
+      health = getExe scripts.health;
+      dnd = getExe scripts.dnd;
+      sessions = getExe scripts.sessions;
+      tailtop = getExe scripts.tailtop;
+      # JSON in a yuck string
+      tailnet-hosts = builtins.toJSON (builtins.toJSON hosts);
       wifi-menu = getExe scripts.wifi-menu;
       bt-menu = getExe scripts.bt-menu;
       popup = getExe scripts.popup;
@@ -337,6 +393,7 @@ in
       scripts.claude-progress # long-running work as progress bars on the masters' bars
       scripts.brightness # the brightness keys (hyprland.fnl)
       scripts.powermenu # Super+Escape (hyprland.fnl)
+      scripts.tailtop # Escape closes it (hyprland.fnl)
       scripts.monmenu # Super+M (hyprland.fnl)
     ];
 

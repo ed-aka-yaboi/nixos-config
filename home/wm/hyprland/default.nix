@@ -44,7 +44,25 @@ in
   };
 
   services = {
-    dunst.enable = true;
+    dunst = {
+      enable = true;
+      settings = {
+        global.history_length = 50;
+        # Do not disturb: off until the bar's bell enables these rules
+        # (eww/scripts/dnd.sh). Critical notifications have none, so they
+        # always show.
+        dnd_low = {
+          msg_urgency = "low";
+          skip_display = true;
+          enabled = false;
+        };
+        dnd_normal = {
+          msg_urgency = "normal";
+          skip_display = true;
+          enabled = false;
+        };
+      };
+    };
     # answers polkit password prompts (virt-manager, gparted, ...); user service
     # on graphical-session.target, which uwsm starts
     hyprpolkitagent.enable = true;

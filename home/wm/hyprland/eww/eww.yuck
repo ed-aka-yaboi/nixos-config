@@ -62,6 +62,21 @@
   :initial "{\"available\":false,\"five\":0,\"week\":0,\"level\":\"none\",\"icon\":\"󰫢\",\"text\":\"—\",\"five_fill\":\"\",\"five_empty\":\"\",\"five_reset\":\"\",\"week_fill\":\"\",\"week_empty\":\"\",\"week_reset\":\"\",\"updated\":\"\",\"tooltip\":\"\"}"
   "@claude@")
 
+;; what needs attention on this machine: disks, failed services, a reboot
+(defpoll health :interval "60s"
+  :initial "{\"count\":0,\"level\":\"ok\",\"icon\":\"\",\"items\":[]}"
+  "@health@ status")
+
+;; work sessions running on every host
+(deflisten sessions
+  :initial "{\"count\":0,\"waiting\":0,\"sessions\":[],\"notes\":[]}"
+  "@sessions@ watch")
+
+;; do not disturb
+(deflisten dnd
+  :initial "{\"available\":false,\"on\":false,\"missed\":0,\"icon\":\"󰂚\"}"
+  "@dnd@ watch")
+
 ;; Dropdowns. Their listeners only run while the dropdown is open; the scripts
 ;; also push values (and status messages) with `eww update` right after an
 ;; action. The *_show_* flags reveal the detail sections on hover; they stay
@@ -71,6 +86,16 @@
 ;; AI tasks: changes only when a task comes or goes; the meters are in
 ;; ai_progress, so a progress update doesn't rebuild the rows.
 (deflisten ai_tasks :initial "[]" "@claude-progress@ watch list")
+
+;; The latest notifications, listed once their line is clicked
+(defvar dnd_show_list false)
+(deflisten notifications :initial "[]" "@dnd@ list")
+
+;; Every host's load, for the coding session dropdown and the tailtop window: only
+;; measured while one of them is open. The hosts themselves are constants, so
+;; their rows are there from the start and aren't rebuilt every 2 seconds.
+(defvar tailnet_hosts @tailnet-hosts@)
+(deflisten tailnet :initial "{}" "@tailtop@ watch")
 
 ;; Wi-Fi
 (defvar wifi_scanning false)
@@ -138,7 +163,7 @@
   :geometry (geometry :x x :y "0px" :anchor "top left")
   :stacking "overlay"
   :namespace "eww-popup"
-  (idle-menu))
+  (idle-menu :monitor monitor))
 
 (defwindow brightness-menu [monitor x]
   :monitor monitor
@@ -275,6 +300,29 @@
                   (label :class "pm-icon" :text {t.icon})
                   (label :class "pm-label" :limit-width 16 :text "[${t.key}] ${t.label}"))))))))))
 
+;; The tailnet monitor (`tailtop`, from the coding session dropdown): htop for every
+;; host, side by side. It stays up while you work: it never takes the keyboard,
+;; and only covers what is under it. Escape closes it (hyprland.fnl binds that
+;; while this window's namespace is on the screen).
+(defwindow tailtop [monitor]
+  :monitor monitor
+  :geometry (geometry :anchor "center")
+  :stacking "overlay"
+  :namespace "eww-tailtop"
+  (box :class "pm-card tailtop" :orientation "v" :space-evenly false
+    (box :class "menu-header" :space-evenly false :spacing 8
+      (label :class "menu-title" :hexpand true :xalign 0 :text "tailnet")
+      (label :class "pm-uptime" :text "esc closes")
+      (button :class "ask-dismiss" :timeout "3s" :onclick "@tailtop@ close" "✕"))
+    (box :class "hosts" :space-evenly false :spacing 24
+      (for name in tailnet_hosts
+        (box :orientation "v" :space-evenly false
+          (host-vitals :name name)
+          (label :class "procs-head" :xalign 0 :unindent false
+                 :text " CPU%  MEM%    RES  USER     COMMAND")
+          (label :class "procs" :xalign 0 :yalign 0 :unindent false
+                 :text {tailnet?.[name]?.procs ?: ""}))))))
+
 ;;; Bar ------------------------------------------------------------------------
 
 (defwidget bar [monitor]
@@ -291,7 +339,6 @@
       (mic-muted)
       (brightness-control :monitor monitor)
       (idle-toggle :monitor monitor)
-      (peers-toggle)
       (bluetooth-status :monitor monitor)
       (network-status :monitor monitor)
       (clock :monitor monitor))))
@@ -324,34 +371,40 @@
         (label :class "icon time-icon" :text "󰅐")
         (label :class "time" :text {formattime(EWW_TIME, "%H.%M")})))))
 
-;; Click toggles; hover opens a dropdown with the auto-off timeout slider.
+;; Click keeps the screen awake; hover opens the coding session dropdown, with
+;; the auto-off timeout slider and everything else a long session needs. Next to
+;; it, only while there is something to say: what is wrong with this machine, a
+;; work session that rang its bell, do not disturb and what it held back.
 ;; (An inline slider made the bar change width while dragging, squeezing the
 ;; neighbours and moving the slider under the pointer.)
 (defwidget idle-toggle [monitor]
   (eventbox :onhover "@popup@ hover idle-menu ${monitor}"
             :onhoverlost "@popup@ leave"
-    (button :class "seg idle ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
-            :onclick "@idle@ toggle"
-      (box :space-evenly false :spacing 6
-        ;; while on: a pie that empties as the time runs out, and h:mm left
-        (label :class "icon" :text {idle_inhibit.icon})
-        (revealer :reveal {idle_inhibit.active} :transition "slideleft" :duration "0ms"
-          (label :class "remaining" :xalign 0
-                 :text {idle_inhibit.short}))))))
+    (box :space-evenly false
+      (button :class "seg idle ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
+              :onclick "@idle@ toggle"
+        (box :space-evenly false :spacing 6
+          ;; while on: a pie that empties as the time runs out, and h:mm left
+          (label :class "icon" :text {idle_inhibit.icon})
+          (revealer :reveal {idle_inhibit.active} :transition "slideleft" :duration "0ms"
+            (label :class "remaining" :xalign 0
+                   :text {idle_inhibit.short}))))
+      (alert :monitor monitor :level {health.level} :icon {health.icon} :text ""
+             ;; a reboot due is no hurry: that is only in the dropdown
+             :show {health.level == "warn" || health.level == "crit"})
+      (alert :monitor monitor :level "warn" :icon "󰂞" :text {sessions.waiting}
+             :show {sessions.waiting > 0})
+      (alert :monitor monitor :level "warn" :icon {dnd.icon} :text {dnd.missed > 0 ? dnd.missed : ""}
+             :show {dnd.on}))))
 
-;; Click to stop or allow remote builds and downloads from the other hosts'
-;; caches, e.g. on a phone hotspot. It names the hosts online: plain, or green
-;; while a remote build or a cache download is running. Muted: "local only"
-;; (switched off) or "<host> offline". The
-;; tooltip says what each builder is doing.
-(defwidget peers-toggle []
-  (revealer :reveal {peers.available} :transition "slideleft" :duration "0ms"
-    (button :class "seg peers ${peers.state}" :timeout "3s"
-            :tooltip {peers.tooltip}
-            :onclick "@peers@ toggle && @eww@ update peers=\"$(@peers@ status)\""
+(defwidget alert [monitor show level icon text]
+  (revealer :reveal show :transition "slideleft" :duration "0ms"
+    (button :class "seg health ${level}" :timeout "3s"
+            :onclick "@popup@ open idle-menu ${monitor}"
       (box :space-evenly false :spacing 6
-        (label :class "icon" :text {peers.icon})
-        (label :class "value" :text {peers.text})))))
+        (label :class "icon" :text icon)
+        (revealer :reveal {text != ""} :transition "slideleft" :duration "0ms"
+          (label :class "value" :text text))))))
 
 ;; Only while some AI task is up (or just finished): its meter and %, or how
 ;; many are running and their average.
@@ -452,23 +505,109 @@
     (label :class "menu-status ${status.kind}"
            :xalign 0 :wrap true :text {status.text})))
 
-;; Idle inhibitor: on/off and how long it stays on (2..48 half-hours = 1h-24h).
-(defwidget idle-menu []
+;; Everything for a long coding session: keep the screen awake (2..48
+;; half-hours = 1h-24h), keep notifications away, the work sessions and the
+;; machines they run on, and what needs attention here.
+(defwidget idle-menu [monitor]
   (dropdown :width @idle-menu-width@
-    (box :class "menu-header" :space-evenly false :spacing 8
-      (label :class "menu-title" :hexpand true :xalign 0 :text "idle inhibitor")
-      (button :class "switch ${idle_inhibit.active ? 'on' : 'off'}" :timeout "5s"
-              :tooltip {idle_inhibit.active ? "let the screen dim, lock and sleep" : "keep the screen awake"}
-              :onclick "@idle@ toggle"
-        {idle_inhibit.active ? "on" : "off"}))
-    (label :class "menu-empty" :xalign 0
-           :text {idle_inhibit.active ? "awake · ${idle_inhibit.remaining} left" : "off · screen sleeps as usual"})
+    (box :class "menu-header" :space-evenly false
+      (label :class "menu-title" :hexpand true :xalign 0 :text "coding session"))
+    (switch-line :name "keep awake" :on {idle_inhibit.active}
+                 :note {idle_inhibit.active ? "${idle_inhibit.remaining} left" : ""}
+                 :command "@idle@ toggle")
     (box :class "level" :space-evenly false :spacing 8
       (label :class "line-key" :text "auto-off")
       (scale :class "slider" :hexpand true :min 2 :max 49 :round-digits 0 :timeout "2s"
              :value {idle_inhibit.halves}
              :onchange "@idle@ set {}")
-      (label :class "pct timeout" :xalign 1 :text {idle_inhibit.timeout}))))
+      (label :class "pct timeout" :xalign 1 :text {idle_inhibit.timeout}))
+    (switch-line :name "do not disturb" :on {dnd.on}
+                 :note {dnd.on && dnd.missed > 0 ? "${dnd.missed} missed" : ""}
+                 :command "@dnd@ toggle")
+    (button :class "row" :timeout "2s" :onclick "@eww@ update dnd_show_list=${!dnd_show_list}"
+      (box :space-evenly false :spacing 10
+        (label :class "row-name" :hexpand true :xalign 0 :text "notifications")
+        (label :class "row-tag" :text "${arraylength(notifications)} ${dnd_show_list ? '󰅃' : '󰅀'}")))
+    (revealer :reveal dnd_show_list :transition "slidedown" :duration "150ms"
+      (notification-list))
+
+    (box :class "menu-section" :space-evenly false
+      (label :hexpand true :xalign 0 :text "work sessions")
+      (button :class "menu-btn" :timeout "3s" :tooltip "open a project (Super+P)"
+              :onclick "@popup@ close; @sessions@ pick"
+        "󰐕"))
+    (revealer :reveal {sessions.count == 0} :transition "slidedown" :duration "0ms"
+      (label :class "menu-empty" :xalign 0 :text "none running"))
+    (box :orientation "v" :space-evenly false
+      (for s in {sessions.sessions}
+        (button :class "row ${s.open ? 'active' : ''} ${s.bell ? 'waiting' : ''}" :timeout "3s"
+                :onclick "@popup@ close; @sessions@ open ${s.args}"
+          (box :space-evenly false :spacing 10
+            (label :class "row-icon" :text {s.bell ? "󰂞" : "󰆍"})
+            (label :class "row-name" :hexpand true :xalign 0 :limit-width 22 :text {s.project})
+            (label :class "row-tag" :text "${s.bell ? 'bell · ' : s.open ? 'open · ' : ''}${s.host}")))))
+    (box :orientation "v" :space-evenly false
+      (for note in {sessions.notes}
+        (label :class "menu-empty" :xalign 0 :text note)))
+
+    (label :class "menu-section" :xalign 0 :text "machines")
+    (box :orientation "v" :space-evenly false
+      (for name in tailnet_hosts
+        (box :class "row" :space-evenly false :spacing 10
+          (label :class "row-name" :hexpand true :xalign 0 :text name)
+          (label :class "row-tag"
+                 :text {tailnet?.[name]?.online ?: false
+                        ? "cpu ${tailnet?.[name]?.cpu ?: 0}% · mem ${tailnet?.[name]?.mem ?: 0}% · ${tailnet?.[name]?.temp ?: ''}"
+                        : (tailnet?.[name] ?: "") == "" ? "asking…" : "offline"}))))
+    (button :class "btn wide" :timeout "3s" :onclick "@tailtop@ toggle ${monitor}"
+      "󰍹  open tailnet monitor")
+    (revealer :reveal {peers.available} :transition "slidedown" :duration "0ms"
+      (switch-line :name "remote builds" :on {peers.state != "off"}
+                   :note {peers.state == "off" ? (peers.text == "metered" ? "metered" : "")
+                          : peers.state == "inuse" ? "in use" : ""}
+                   :tooltip {peers.tooltip}
+                   :command "@peers@ toggle && @eww@ update peers=\"$(@peers@ status)\""))
+
+    (revealer :reveal {health.count > 0} :transition "slidedown" :duration "0ms"
+      (box :orientation "v" :space-evenly false
+        (label :class "menu-section" :xalign 0 :text "needs attention")
+        (box :orientation "v" :space-evenly false
+          (for item in {health.items}
+            (button :class "row health ${item.level}" :timeout "3s"
+                    :tooltip {item.detail}
+                    :onclick {item.show == "" ? "" : "@popup@ close; @health@ show ${item.show}"}
+              (box :space-evenly false :spacing 10
+                (label :class "row-icon icon" :text {item.icon})
+                (label :class "row-name" :xalign 0 :limit-width 36 :text {item.text})))))))))
+
+;; A line with a switch at its end.
+(defwidget switch-line [name on note command ?tooltip]
+  (box :class "line" :space-evenly false :spacing 10 :tooltip {tooltip ?: ""}
+    (label :class "line-value" :hexpand true :xalign 0 :text name)
+    (label :class "row-tag" :text note)
+    (button :class "switch ${on ? 'on' : 'off'}" :timeout "5s" :onclick command
+      {on ? "on" : "off"})))
+
+;; The latest notifications; a click shows one again.
+(defwidget notification-list []
+  (box :class "mixer" :orientation "v" :space-evenly false
+    (revealer :reveal {arraylength(notifications) == 0} :transition "slidedown" :duration "0ms"
+      (label :class "menu-empty" :xalign 0 :text "nothing yet"))
+    (scroll :class "menu-list" :vscroll true :hscroll false
+            :height {arraylength(notifications) > 4 ? 216 : arraylength(notifications) * 54}
+      (box :orientation "v" :space-evenly false
+        (for n in notifications
+          (button :class "row ${n.missed ? 'active' : ''}" :timeout "3s"
+                  :tooltip "show it again"
+                  :onclick "@dnd@ show ${n.id}"
+            (box :orientation "v" :space-evenly false
+              (box :space-evenly false :spacing 8
+                (label :class "row-name" :hexpand true :xalign 0 :limit-width 32 :text {n.title})
+                (label :class "row-tag" :text {n.age}))
+              (label :class "row-tag" :xalign 0 :limit-width 38
+                     :text {n.body != "" ? n.body : n.app != "" ? n.app : " "}))))))
+    (revealer :reveal {arraylength(notifications) > 0} :transition "slidedown" :duration "0ms"
+      (button :class "menu-btn" :halign "end" :timeout "3s" :onclick "@dnd@ clear" "clear"))))
 
 ;; Claude plan usage: both windows with meters and when they reset.
 (defwidget claude-menu []
@@ -516,6 +655,41 @@
       (label :class "meter-empty" :text {ai_progress.tasks?.[task.id]?.empty ?: ""}))
     (label :class "menu-empty" :xalign 0 :limit-width 50
            :text {ai_progress.tasks?.[task.id]?.text ?: ""})))
+
+;; One host's meters (host-stats.sh), in tailtop.
+(defwidget host-vitals [name]
+  (box :class "host" :orientation "v" :space-evenly false
+    (box :space-evenly false :spacing 8
+      (label :class "task-name" :hexpand true :xalign 0 :text name)
+      (label :class "row-tag"
+             :text {tailnet?.[name]?.online ?: false
+                    ? "up ${tailnet?.[name]?.up ?: ''} · ${tailnet?.[name]?.temp ?: ''}"
+                    : (tailnet?.[name] ?: "") == "" ? "asking…" : "offline"}))
+    (revealer :reveal {tailnet?.[name]?.online ?: false} :transition "slidedown" :duration "0ms"
+      (box :orientation "v" :space-evenly false
+        (label :class "cores" :xalign 0 :text {tailnet?.[name]?.cores ?: ""})
+        (host-meter :key "cpu" :pct {tailnet?.[name]?.cpu ?: 0}
+                    :fill {tailnet?.[name]?.cpu_fill ?: ""} :empty {tailnet?.[name]?.cpu_empty ?: ""}
+                    :text {tailnet?.[name]?.load ?: ""})
+        (host-meter :key "mem" :pct {tailnet?.[name]?.mem ?: 0}
+                    :fill {tailnet?.[name]?.mem_fill ?: ""} :empty {tailnet?.[name]?.mem_empty ?: ""}
+                    :text {tailnet?.[name]?.mem_text ?: ""})
+        (revealer :reveal {tailnet?.[name]?.has_gpu ?: false} :transition "slidedown" :duration "0ms"
+          (host-meter :key "gpu" :pct {tailnet?.[name]?.gpu ?: 0}
+                      :fill {tailnet?.[name]?.gpu_fill ?: ""} :empty {tailnet?.[name]?.gpu_empty ?: ""}
+                      :text {tailnet?.[name]?.gpu_text ?: ""}))
+        (host-meter :key "disk" :pct {tailnet?.[name]?.disk ?: 0}
+                    :fill {tailnet?.[name]?.disk_fill ?: ""} :empty {tailnet?.[name]?.disk_empty ?: ""}
+                    :text {tailnet?.[name]?.disk_text ?: ""})))))
+
+(defwidget host-meter [key pct fill empty text]
+  (box :class "level usage ${pct >= 95 ? 'crit' : pct >= 85 ? 'warn' : ''}" :space-evenly false :spacing 8
+    (label :class "host-key" :xalign 0 :text key)
+    (box :class "meter" :space-evenly false
+      (label :class "meter-fill" :text fill)
+      (label :class "meter-empty" :text empty))
+    (label :class "pct" :xalign 1 :text "${pct}%")
+    (label :class "row-tag" :xalign 0 :text text)))
 
 ;; Brightness
 (defwidget brightness-menu []

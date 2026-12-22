@@ -8,6 +8,11 @@
 #                            WORKSPACES<TAB>ATTACHED" for each with a running
 #                            session, "idle<TAB>NAME" for the other
 #                            directories of ~/work, newest first.
+#   watch                    for the bar: the running sessions, again whenever
+#                            something changes, as "live<TAB>NAME<TAB>
+#                            WORKSPACES<TAB>ATTACHED<TAB>BELLS" lines and an
+#                            "end". BELLS counts the workspaces where the
+#                            bell rang since they were last looked at.
 #   attach [--client HOST] [--reattach] PROJECT
 #                            attach this terminal to PROJECT's session,
 #                            starting it (and ~/work/PROJECT) if need be.
@@ -171,6 +176,25 @@ case ${1:-} in
           if [[ -z ${live[$project]:-} ]]; then printf 'idle\t%s\n' "$project"; fi
         done
     fi
+    ;;
+
+  watch)
+    last="" beat=0
+    while :; do
+      now=$(tm list-windows -a \
+        -F "#{@work_project}$sep#{session_windows}$sep#{session_attached}$sep#{window_bell_flag}" 2>/dev/null \
+        | awk -F "$sep" -v OFS='\t' '
+          $1 != "" { windows[$1] = $2; attached[$1] = $3; bells[$1] += $4 }
+          END { for (p in windows) print "live", p, windows[p], attached[p], bells[p] }' \
+        | sort) || now="" # no server: nothing runs
+      if [[ $now$'\n'end != "$last" ]]; then
+        last=$now$'\n'end
+        printf '%s\n' "${last#$'\n'}"
+      elif ((++beat % 10 == 0)); then
+        echo beat # fails, and so ends this, once the reader is gone
+      fi
+      sleep 3
+    done
     ;;
 
   attach)

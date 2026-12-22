@@ -132,22 +132,49 @@ button.seg:hover,
   }
 }
 
-// other hosts' caches and builders: muted when off, green while in use
-.peers.off,
-.peers.offline {
-  color: $muted;
+// needs attention: a reboot due is only news, the rest is not
+.health {
+  &.warn .icon {
+    color: $yellow;
+  }
 
-  .icon {
-    color: $muted;
+  &.crit .icon {
+    color: $red;
   }
 }
 
-.peers.inuse {
-  color: $green;
-
-  .icon {
-    color: $green;
+// a work session rang its bell
+.row.waiting {
+  .row-icon,
+  .row-tag {
+    color: $yellow;
   }
+}
+
+// one machine's meters, and the busiest processes in tailtop
+.host-key {
+  min-width: 3em;
+  color: $muted;
+}
+
+.cores {
+  padding: 3px 8px;
+  color: $sub;
+}
+
+.tailtop .hosts {
+  padding: 6px 4px 0 4px;
+}
+
+.procs-head {
+  color: $muted;
+  padding: 8px 8px 2px 8px;
+}
+
+.procs {
+  color: $fg;
+  padding: 0 8px;
+  min-height: 17em; // 12 lines: the window keeps its size
 }
 
 // idle inhibitor: quiet when off, unmissable when on
@@ -627,6 +654,10 @@ scale {
   &.primary {
     border-color: $sub;
     color: $bright;
+  }
+
+  &.wide {
+    margin: 4px 8px;
   }
 }
 

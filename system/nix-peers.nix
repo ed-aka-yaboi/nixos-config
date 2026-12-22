@@ -53,6 +53,49 @@ let
   # 127.0.0.1 port that forwards to a peer's cache, fixed per host
   forwardPort = peer: 5100 + lib.lists.findFirstIndex (h: h == peer) null hosts;
 
+  # Flips the switch by itself: off when the connection becomes metered (a
+  # phone hotspot, or one marked with `nmcli connection modify NAME
+  # connection.metered yes`), and on again once on one that isn't. Only
+  # changes count, and only what it switched off itself comes back on, so the
+  # switch in the bar always has the last word.
+  nix-peer-metered = pkgs.writeShellApplication {
+    name = "nix-peer-metered";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.glib # gdbus
+      pkgs.systemd # busctl
+    ];
+    text = ''
+      nm=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager)
+      seen=$RUNTIME_DIRECTORY/metered # yes | no, as last acted on
+
+      check() {
+        local now
+        # NMMetered: 1 yes, 2 no, 3 and 4 the same but guessed, 0 no idea
+        # (not connected: wait for the next connection)
+        case $(busctl get-property "''${nm[@]}" "''${nm[0]}" Metered 2>/dev/null) in
+          "u 1" | "u 3") now=yes ;;
+          "u 2" | "u 4") now=no ;;
+          *) return 0 ;;
+        esac
+        if [[ $now == "$(cat "$seen" 2>/dev/null)" ]]; then return 0; fi
+        echo "$now" >"$seen"
+        if [[ $now == yes && ! -e ${offFlag} ]]; then
+          echo metered >${offFlag}
+          echo "metered connection: leaving the other hosts alone"
+        elif [[ $now == no && $(cat ${offFlag} 2>/dev/null) == metered ]]; then
+          rm -f ${offFlag}
+          echo "unmetered connection: using the other hosts again"
+        fi
+      }
+
+      check
+      while IFS= read -r line; do
+        if [[ $line == *"'Metered'"* ]]; then check; fi
+      done < <(gdbus monitor --system --dest "''${nm[0]}" --object-path "''${nm[1]}")
+    '';
+  };
+
   busyPercent = 30; # of all CPUs, in use outside Nix
 
   # ts-ping HOST: succeeds when HOST is a node of this tailnet and answers,
@@ -323,6 +366,19 @@ in
     [
       {
         tmpfiles.rules = [ "d ${dirOf offFlag} 0755 ${config.my.user} users -" ];
+        services.nix-peer-metered = {
+          description = "Leave the other hosts alone on a metered connection";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "NetworkManager.service" ];
+          serviceConfig = {
+            ExecStart = lib.getExe nix-peer-metered;
+            User = config.my.user; # who owns the switch
+            RuntimeDirectory = "nix-peer-metered";
+            RuntimeDirectoryPreserve = "yes";
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
         sockets.nix-peer-load = {
           wantedBy = [ "sockets.target" ];
           listenStreams = [ (toString loadPort) ];

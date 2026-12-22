@@ -62,7 +62,7 @@ reset_state() {
     wifi_form='{"id":"","ssid":"","kind":"","uuid":"","identity":"","domain":""}' \
     wifi_status='{"kind":"","text":""}' wifi_scanning=false \
     audio_show_apps=false audio_show_outputs=false audio_show_inputs=false \
-    wifi_show_list=false bt_show_all=false
+    wifi_show_list=false bt_show_all=false dnd_show_list=false
   # the Wi-Fi form's secrets don't outlive the dropdown
   rm -f "$XDG_RUNTIME_DIR/eww-wifi/form.json" "$XDG_RUNTIME_DIR/eww-wifi/identity" \
     "$XDG_RUNTIME_DIR/eww-wifi/password" "$XDG_RUNTIME_DIR/eww-wifi/domain"

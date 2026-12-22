@@ -243,6 +243,20 @@
     (hl.bind "ESCAPE" (monmenu "close"))
     (hl.bind (mod "M") (monmenu "close"))))
 
+;; The tailnet monitor (`tailtop`, from the bar's coding session dropdown): it stays up
+;; while you work, so it doesn't take the keyboard and needs no submap.
+;; Escape is only bound while it is on the screen, and closes it.
+(let [namespace "eww-tailtop"
+      dismiss (hl.bind "ESCAPE" (hl.dsp.exec_cmd "tailtop close"))]
+  (dismiss:set_enabled false)
+  ;; it may be up already: a reload runs this file again
+  (each [_ _layer (ipairs (hl.get_layers {: namespace}))]
+    (dismiss:set_enabled true))
+  (each [event on? (pairs {"layer.opened" true "layer.closed" false})]
+    (hl.on event (fn [layer]
+                   (when (and layer (= layer.namespace namespace))
+                     (dismiss:set_enabled on?))))))
+
 ;; Move/resize windows with mainMod + LMB / mainMod + CTRL + LMB and dragging
 (hl.bind (mod "mouse:272")      (hl.dsp.window.drag)   {:mouse true})
 (hl.bind (mod-ctrl "mouse:272") (hl.dsp.window.resize) {:mouse true})
