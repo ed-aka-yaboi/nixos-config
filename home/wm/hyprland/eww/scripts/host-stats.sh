@@ -4,9 +4,10 @@
 # only what every NixOS host here has (top, gawk, df).
 #
 #   {host, online, cpu, cpu_fill, cpu_empty, cores, mem..., mem_text, gpu,
-#    gpu_text, disk, disk_text, temp, load, up, procs}
+#    gpu_text, disk, disk_text, net_text, temp, load, up, procs}
 #
-# cores is a bar per core, and procs the busiest processes as a text table.
+# cores is a bar per core, net_text the download and upload rates, and procs
+# the busiest processes as a text table.
 
 export LC_ALL=C
 # HOME: a toprc of yours would change the columns
@@ -96,6 +97,40 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     }
   }
 
+  function rate(bytes) {
+    if (bytes >= 1e9) return sprintf("%.1f GB/s", bytes / 1e9)
+    if (bytes >= 1e6) return sprintf("%.1f MB/s", bytes / 1e6)
+    if (bytes >= 1e3) return sprintf("%d kB/s", bytes / 1e3)
+    return sprintf("%d B/s", bytes)
+  }
+
+  # Traffic since the last call, over the real network cards only: they carry
+  # what goes through Tailscale, bridges and containers too, so counting those
+  # as well would count it twice.
+  function sample_net(  line, f, now, down, up, secs) {
+    down = up = 0
+    while ((getline line < "/proc/net/dev") > 0) {
+      sub(/^ +/, "", line)
+      split(line, f, /[: ]+/)
+      if (!index(cards, " " f[1] "/device ")) continue
+      # a card that was just plugged in, or reset, has nothing to compare with
+      if (f[1] in down0 && f[2] >= down0[f[1]] && f[10] >= up0[f[1]]) {
+        down += f[2] - down0[f[1]]
+        up += f[10] - up0[f[1]]
+      }
+      down0[f[1]] = f[2]
+      up0[f[1]] = f[10]
+    }
+    close("/proc/net/dev")
+    now = slurp("/proc/uptime") + 0
+    secs = now - net_time
+    net_time = now
+    if (secs <= 0) secs = 1
+    net_text = sprintf("↓ %-10s ↑ %s", rate(down / secs), rate(up / secs))
+  }
+
+  function find_cards() { cards = " " run("cd /sys/class/net && echo */device") " " }
+
   function uptime(s) {
     if (s >= 86400) return sprintf("%dd %dh", s / 86400, s % 86400 / 3600)
     if (s >= 3600) return sprintf("%dh %dm", s / 3600, s % 3600 / 60)
@@ -106,12 +141,16 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     cpu = sample_cpu()
     sample_mem()
     sample_gpu()
-    if (rounds++ % 15 == 0) split(run("df -Ph / | tail -n1"), disk, " ")
+    if (rounds++ % 15 == 0) {
+      split(run("df -Ph / | tail -n1"), disk, " ")
+      find_cards()
+    }
+    sample_net()
     split(slurp("/proc/loadavg"), f, " ")
     out = "{\"host\":" json(host) ",\"online\":true," meter("cpu", cpu) "," meter("mem", mem) "," \
       meter("disk", disk[5] + 0) "," meter("gpu", gpu < 0 ? 0 : gpu) ",\"has_gpu\":" (gpu < 0 ? "false" : "true")
     out = out ",\"cores\":" json(cores) ",\"mem_text\":" json(mem_text) ",\"gpu_text\":" json(gpu_text) \
-      ",\"disk_text\":" json(disk[4] " free") ",\"load\":" json(f[1] " " f[2] " " f[3])
+      ",\"disk_text\":" json(disk[4] " free") ",\"net_text\":" json(net_text) ",\"load\":" json(f[1] " " f[2] " " f[3])
     out = out ",\"temp\":" json(temp_file == "" ? "" : sprintf("%d°C", slurp(temp_file) / 1000)) \
       ",\"up\":" json(uptime(slurp("/proc/uptime") + 0)) ",\"procs\":\"" table "\"}"
     print out
@@ -127,6 +166,8 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     temp_file = run("grep -lxE \"k10temp|coretemp\" /sys/class/hwmon/hwmon*/name 2>/dev/null")
     if (temp_file != "") sub(/name$/, "temp1_input", temp_file)
     sample_cpu()
+    find_cards()
+    sample_net()
   }
 
   /^top - / { n = -1; table = ""; next }

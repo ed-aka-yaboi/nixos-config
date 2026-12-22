@@ -825,7 +825,11 @@
                       :text {tailnet?.[name]?.gpu_text ?: ""}))
         (host-meter :key "disk" :pct {tailnet?.[name]?.disk ?: 0}
                     :fill {tailnet?.[name]?.disk_fill ?: ""} :empty {tailnet?.[name]?.disk_empty ?: ""}
-                    :text {tailnet?.[name]?.disk_text ?: ""})))))
+                    :text {tailnet?.[name]?.disk_text ?: ""})
+        ;; no meter: there is no knowing how much the connection could take
+        (box :class "level usage" :space-evenly false :spacing 8
+          (label :class "host-key" :xalign 0 :text "net")
+          (label :xalign 0 :text {tailnet?.[name]?.net_text ?: ""}))))))
 
 (defwidget host-meter [key pct fill empty text]
   (box :class "level usage ${pct >= 95 ? 'crit' : pct >= 85 ? 'warn' : ''}" :space-evenly false :spacing 8
