@@ -755,38 +755,162 @@ calendar {
   }
 }
 
-// Claude questions (claude-ask): top-right cards with one button per answer
+// Claude questions (claude-ask): one top-right card, paging through the
+// queue
 
 .claude-ask {
   border-top: 1px solid $dim;
+  padding-bottom: 10px;
+}
+
+.ask-head-btn {
+  color: $muted;
+  padding: 0 6px;
+
+  &:hover {
+    color: $bright;
+    background-color: $line;
+  }
+}
+
+.ask-pos {
+  color: $sub;
+}
+
+.ask-source {
+  color: $muted;
+  font-size: 0.9em;
+}
+
+.ask-scroll scrollbar {
+  min-width: 4px;
+
+  slider {
+    background-color: $dim;
+    min-width: 4px;
+  }
+}
+
+.ask-items {
+  padding-right: 8px; // clear of the scrollbar
+}
+
+.ask-header {
+  color: $base0D;
+  font-size: 0.85em;
+  font-weight: bold;
 }
 
 .ask-question {
-  color: $fg;
-  padding: 2px 2px 6px 2px;
+  color: $bright;
+  padding-bottom: 2px;
+}
+
+.ask-code {
+  background-color: $line;
+  padding: 6px 8px;
+}
+
+.ask-table {
+  border: 1px solid $line;
+}
+
+.ask-tr {
+  padding: 3px 6px;
+  border-bottom: 1px solid $line;
+}
+
+.ask-th {
+  background-color: $line;
+  font-weight: bold;
 }
 
 .ask-option {
   color: $fg;
   background-color: $line;
   padding: 6px 10px;
-}
+  border-left: 2px solid transparent;
 
-.ask-option:hover {
-  background-color: $dim;
-  color: $bright;
-}
+  &:hover {
+    background-color: mix($base0D, $bg, 18%);
+    color: $bright;
+  }
 
-.ask-dismiss {
-  color: $muted;
-  padding: 0 6px;
-}
-
-.ask-dismiss:hover {
-  color: $bright;
+  &.selected {
+    border-left-color: $base0D;
+    background-color: mix($base0D, $bg, 30%);
+    color: $bright;
+  }
 }
 
 .ask-desc {
   color: $fg;
   font-size: 0.9em;
+}
+
+.ask-input {
+  background-color: $line;
+  border-bottom: 1px solid $dim;
+  padding: 5px 8px;
+  caret-color: $bright;
+
+  &:focus {
+    border-bottom-color: $base0D;
+  }
+
+  selection {
+    background-color: $dim;
+  }
+}
+
+.ask-scale {
+  min-height: 20px;
+
+  trough {
+    background-color: $dim;
+    min-height: 4px;
+    margin: 0 6px;
+  }
+
+  highlight {
+    background-color: $base0D;
+  }
+
+  slider {
+    background-color: $bright;
+    min-width: 12px;
+    min-height: 12px;
+    margin: -5px 0;
+  }
+
+}
+
+.ask-value {
+  color: $sub;
+}
+
+.ask-color {
+  border: 1px solid $dim;
+  padding: 2px;
+  min-width: 40px;
+  min-height: 20px;
+}
+
+.ask-submit {
+  color: $bright;
+  background-color: $dim;
+  padding: 5px 16px;
+
+  &:hover {
+    background-color: $base0D;
+    color: $bg;
+  }
+}
+
+.seg.ask {
+  color: $base0D;
+
+  &.hidden {
+    color: $yellow;
+  }
 }

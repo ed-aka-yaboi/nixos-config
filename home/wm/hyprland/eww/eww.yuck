@@ -79,6 +79,13 @@
   :initial "{\"available\":false,\"on\":false,\"missed\":0,\"icon\":\"󰂚\"}"
   "@dnd@ watch")
 
+;; Claude questions (claude-ask): the queue's size (the bar's count), and
+;; the card's widget tree and data (see the claude-ask window).
+(deflisten ask_queue :initial "{\"n\":0,\"pos\":0,\"hidden\":false}"
+  "@claude-ask@ watch queue")
+(deflisten ask_yuck :initial "" "@claude-ask@ watch yuck")
+(deflisten ask_card :initial "{}" "@claude-ask@ watch card")
+
 ;; Dropdowns. Their listeners only run while the dropdown is open; the scripts
 ;; also push values (and status messages) with `eww update` right after an
 ;; action. The *_show_* flags reveal the detail sections on hover; they stay
@@ -200,27 +207,150 @@
   :namespace "eww-popup"
   (claude-menu))
 
-;; Questions from Claude sessions (`claude-ask`): one card per question,
-;; stacked down the top-right corner, one button per answer. ✕ sends the
-;; question back to the terminal. Overlay layer, so it shows over games.
-(defwindow claude-ask [monitor id title question options y]
+;; Questions from Claude sessions (`claude-ask`): one card in the top-right
+;; corner for every session's questions, oldest first, with ‹ › to page
+;; through them. — hides it (the bar keeps a count; click that to bring it
+;; back), ✕ declines (or, for AskUserQuestion, sends it to the terminal).
+;; Overlay layer, so it shows over games; it takes the keyboard only when a
+;; text box is clicked.
+;;
+;; ask_yuck is the current question's widget tree: a scrolled box of (ask-*)
+;; widgets below, pointing into ask_card by item index (:i). It changes only
+;; when the question shown does, so a pick (which updates ask_card) doesn't
+;; rebuild the text box being typed in. Nothing in it comes from the model.
+(defwindow claude-ask [monitor]
   :monitor monitor
-  :geometry (geometry :x "12px" :y y :width "380px" :anchor "top right")
+  :geometry (geometry :x "12px" :y "44px" :width "440px" :anchor "top right")
   :stacking "overlay"
+  :focusable "ondemand"
   :namespace "eww-popup"
-  (box :class "popup claude-ask" :orientation "v" :space-evenly false :spacing 6
-    (box :class "menu-header" :space-evenly false :spacing 8
-      (label :class "menu-title" :hexpand true :xalign 0 :limit-width 40 :text title)
-      (button :class "ask-dismiss" :tooltip "answer in the terminal instead"
-              :onclick "@claude-ask@ reply ${id} dismiss"
-        "✕"))
-    (label :class "ask-question" :xalign 0 :wrap true :text question)
-    (box :orientation "v" :space-evenly false :spacing 4
-      (for opt in options
-        (button :class "ask-option" :onclick "@claude-ask@ reply ${id} ${opt.i}"
-          (box :orientation "v" :space-evenly false
-            (label :xalign 0 :wrap true :text {opt.label})
-            (label :class "ask-desc" :xalign 0 :wrap true :visible {opt.desc != ""} :text {opt.desc})))))))
+  (box :class "popup claude-ask" :orientation "v" :space-evenly false :spacing 8
+    (box :class "menu-header" :space-evenly false :spacing 4
+      (label :class "menu-title" :hexpand true :xalign 0 :limit-width 34
+             :markup {ask_card?.title ?: ""})
+      (revealer :reveal {ask_queue.n > 1} :transition "slideleft" :duration "0ms"
+        (box :space-evenly false
+          (button :class "ask-head-btn" :timeout "5s" :tooltip "previous question"
+                  :onclick "@claude-ask@ nav -1" "‹")
+          (label :class "ask-pos" :text "${ask_queue.pos}/${ask_queue.n}")
+          (button :class "ask-head-btn" :timeout "5s" :tooltip "next question"
+                  :onclick "@claude-ask@ nav +1" "›")))
+      (button :class "ask-head-btn" :timeout "5s" :tooltip "hide (the bar keeps a count)"
+              :onclick "@claude-ask@ hide" "—")
+      (button :class "ask-head-btn ask-dismiss" :timeout "5s" :tooltip {ask_card?.dismiss ?: ""}
+              :onclick "@claude-ask@ reply ${ask_card?.id ?: 'none'} dismiss" "✕"))
+    (label :class "ask-source" :xalign 0 :limit-width 50 :markup {ask_card?.source ?: ""})
+    (literal :content ask_yuck)
+    (revealer :reveal {ask_card?.show_submit ?: false} :transition "slidedown" :duration "0ms"
+      (box :halign "end" :space-evenly false
+        (button :class "ask-submit" :timeout "5s"
+                :onclick "@claude-ask@ reply ${ask_card?.id ?: 'none'} submit"
+          (label :markup {ask_card?.submit ?: "Submit"}))))))
+
+(defwidget ask-md [i]
+  (label :class "ask-md" :xalign 0 :wrap true :wrap-mode "wordchar"
+         :markup {ask_card.items[i].markup}))
+
+(defwidget ask-code [i]
+  (box :class "ask-code"
+    (label :xalign 0 :wrap true :wrap-mode "char" :markup {ask_card.items[i].markup})))
+
+(defwidget ask-table [i]
+  (box :class "ask-table" :orientation "v" :space-evenly false
+    (box :class "ask-tr ask-th" :space-evenly true
+      (for c in {ask_card.items[i].head}
+        (label :xalign 0 :wrap true :wrap-mode "wordchar" :markup c)))
+    (children)))
+
+(defwidget ask-tr [i r]
+  (box :class "ask-tr" :space-evenly true
+    (for c in {ask_card.items[i].rows[r]}
+      (label :xalign 0 :wrap true :wrap-mode "wordchar" :markup c))))
+
+(defwidget ask-img [i]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (image :halign "center" :path {ask_card.items[i].path}
+           :image-width {ask_card.items[i].w} :image-height {ask_card.items[i].h})
+    (revealer :reveal {(ask_card.items[i].caption ?: "") != ""} :transition "slidedown" :duration "0ms"
+      (label :class "ask-desc" :xalign 0.5 :wrap true :markup {ask_card.items[i].caption ?: ""}))))
+
+;; an input's header tag and question
+;; (Revealers, not :visible: the widgets can be built before their request's
+;; data arrives, and eww never shows a widget again that started invisible.)
+(defwidget ask-head [i]
+  (box :orientation "v" :space-evenly false :spacing 2
+    (revealer :reveal {(ask_card.items[i].header ?: "") != ""} :transition "slidedown" :duration "0ms"
+      (label :class "ask-header" :xalign 0 :text {ask_card.items[i].header ?: ""}))
+    (revealer :reveal {(ask_card.items[i].question ?: "") != ""} :transition "slidedown" :duration "0ms"
+      (label :class "ask-question" :xalign 0 :wrap true :wrap-mode "wordchar"
+             :markup {ask_card.items[i].question ?: ""}))))
+
+(defwidget ask-choice [i across]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (ask-head :i i)
+    (box :orientation {across ? "h" : "v"} :space-evenly across :spacing 4
+      (children))
+    (revealer :reveal {ask_card.items[i].preview != ""} :transition "slidedown" :duration "0ms"
+      (box :class "ask-code"
+        (label :xalign 0 :wrap true :wrap-mode "char" :markup {ask_card.items[i].preview})))))
+
+(defwidget ask-opt [id i o]
+  (button :class "ask-option ${ask_card.items[i].options[o].cls}" :timeout "5s"
+          :onclick "@claude-ask@ pick ${id} ${i} ${o}"
+    (box :orientation "v" :space-evenly false
+      (label :xalign 0 :wrap true :wrap-mode "wordchar" :text {ask_card.items[i].options[o].label})
+      (revealer :reveal {(ask_card.items[i].options[o].desc ?: "") != ""} :transition "slidedown" :duration "0ms"
+        (label :class "ask-desc" :xalign 0 :wrap true :wrap-mode "wordchar"
+               :markup {ask_card.items[i].options[o].desc ?: ""})))))
+
+;; Text goes to `set` in a heredoc ending in the request's random delimiter:
+;; eww pastes the text into the command unquoted. (As {0}, not {}: after {},
+;; eww also replaces every {0} in the result, including in the text.)
+(defwidget ask-other [id i d]
+  (box :class "ask-other" :space-evenly false :spacing 6
+    (label :class "ask-desc" :text "or:")
+    (input :class "ask-input" :hexpand true :timeout "5s"
+           :value {ask_card.items[i].other_value}
+           :onchange "@claude-ask@ set ${id} ${i} other <<'${d}'${ask_card.nl}{0}${ask_card.nl}${d}"
+           :onaccept "@claude-ask@ set ${id} ${i} other <<'${d}'${ask_card.nl}{0}${ask_card.nl}${d}${ask_card.nl}@claude-ask@ accept ${id}")))
+
+(defwidget ask-text [id i d]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (ask-head :i i)
+    (input :class "ask-input" :timeout "5s"
+           :value {ask_card.items[i].value} :password {ask_card.items[i].secret ?: false}
+           :onchange "@claude-ask@ set ${id} ${i} <<'${d}'${ask_card.nl}{0}${ask_card.nl}${d}"
+           :onaccept "@claude-ask@ set ${id} ${i} <<'${d}'${ask_card.nl}{0}${ask_card.nl}${d}${ask_card.nl}@claude-ask@ accept ${id}")
+    (revealer :reveal {(ask_card.items[i].placeholder ?: "") != ""} :transition "slidedown" :duration "0ms"
+      (label :class "ask-desc" :xalign 0 :wrap true :text {ask_card.items[i].placeholder ?: ""}))))
+
+;; (eww's slider can't reach the last 1 of :max: GTK's page size)
+(defwidget ask-number [id i]
+  (box :orientation "v" :space-evenly false :spacing 2
+    (ask-head :i i)
+    (box :space-evenly false :spacing 8
+      (label :class "ask-value" :width 56 :xalign 1
+             :text "${ask_card.items[i].value}${ask_card.items[i].unit}")
+      (scale :class "ask-scale" :hexpand true :timeout "5s"
+             :min {ask_card.items[i].min} :max {ask_card.items[i].max + 1}
+             :value {ask_card.items[i].value} :round-digits {ask_card.items[i].digits ?: 0}
+             :onchange "@claude-ask@ setv ${id} ${i} {}"))))
+
+(defwidget ask-date [id i]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (ask-head :i i)
+    (calendar :timeout "5s"
+              :day {ask_card.items[i].value.d} :month {ask_card.items[i].value.m}
+              :year {ask_card.items[i].value.y}
+              :onclick "@claude-ask@ setv ${id} ${i} {0} {1} {2}")))
+
+(defwidget ask-color [id i]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (ask-head :i i)
+    (box :space-evenly false :spacing 8
+      (color-button :class "ask-color" :timeout "5s"
+                    :onchange "@claude-ask@ setv ${id} ${i} '{}'")
+      (label :class "ask-desc" :text {ask_card.items[i].value}))))
 
 ;; Power menu (`powermenu`, Super+Escape): a modal, dimmed full-screen overlay
 ;; with one tile per action. It takes the keyboard exclusively, so nothing
@@ -336,6 +466,7 @@
       (active-window))
     (box :halign "end" :space-evenly false
       (battery-status)
+      (ask-pending)
       (ai-progress :monitor monitor)
       (claude-usage :monitor monitor)
       (volume-control :monitor monitor)
@@ -408,6 +539,17 @@
         (label :class "icon" :text icon)
         (revealer :reveal {text != ""} :transition "slideleft" :duration "0ms"
           (label :class "value" :text text))))))
+
+;; Only while Claude questions are waiting: how many. Click to show or hide
+;; the card.
+(defwidget ask-pending []
+  (revealer :reveal {ask_queue.n > 0} :transition "slideleft" :duration "0ms"
+    (button :class "seg ask ${ask_queue.hidden ? 'hidden' : ''}" :timeout "5s"
+            :tooltip "Claude question${ask_queue.n == 1 ? '' : 's'} waiting: click to ${ask_queue.hidden ? 'show' : 'hide'}"
+            :onclick "@claude-ask@ toggle"
+      (box :space-evenly false :spacing 6
+        (label :class "icon" :text "󰘥")
+        (label :class "value" :text {ask_queue.n})))))
 
 ;; Only while some AI task is up (or just finished): its meter and %, or how
 ;; many are running and their average.

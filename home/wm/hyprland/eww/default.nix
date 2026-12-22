@@ -15,6 +15,11 @@
 # reply from the daemon within 100ms starts a second daemon of its own, with
 # its own copy of the window (see open_bar in scripts/bar.sh).
 #
+# AI questions: `claude-ask FORM` shows a card with text, pictures, charts and
+# inputs on the screen the user is at (an AI master's, over ssh, in a work
+# session), queued with every other session's; the AskUserQuestion hook
+# (claude-ask-hook) uses it too. scripts/claude-ask.sh has the details.
+#
 # AI progress: `claude-progress` puts long-running work up as progress bars on
 # the bar of every host in flake.nix's aiMasters, from whichever host it runs
 # on. The claude-progress-sync service keeps the masters current.
@@ -37,6 +42,26 @@ let
 
   eww = config.programs.eww.package;
   hyprland = config.wayland.windowManager.hyprland.package; # for hyprctl
+
+  colors = config.lib.stylix.colors.withHashtag;
+  base16 = [
+    "base00"
+    "base01"
+    "base02"
+    "base03"
+    "base04"
+    "base05"
+    "base06"
+    "base07"
+    "base08"
+    "base09"
+    "base0A"
+    "base0B"
+    "base0C"
+    "base0D"
+    "base0E"
+    "base0F"
+  ];
 
   mergeClaudeSettings = import ../../../claude/merge-settings.nix { inherit lib pkgs; };
 
@@ -113,7 +138,7 @@ let
       pkgs.jq
       pkgs.coreutils
     ];
-    # work-host comes from the profile on PATH, as in claude-ask-hook
+    # work-host comes from the profile on PATH, as in claude-ask
     sessions =
       scriptWith "sessions"
         [
@@ -204,14 +229,48 @@ let
       pkgs.jq
       pkgs.coreutils
     ];
-    claude-ask = script "claude-ask" [
+    # checks a claude-ask form and renders its text and pictures for the
+    # card, with the bar's colours and font
+    claude-ask-prepare = pkgs.writeShellApplication {
+      name = "claude-ask-prepare";
+      runtimeInputs = [
+        pkgs.vega-lite # vl2svg
+        pkgs.vega-cli # vg2svg
+        pkgs.graphviz
+        pkgs.librsvg # rsvg-convert
+      ];
+      runtimeEnv.CLAUDE_ASK_THEME = pkgs.writeText "claude-ask-theme.json" (
+        builtins.toJSON (
+          lib.genAttrs base16 (n: colors.${n}) // { font = config.stylix.fonts.monospace.name; }
+        )
+      );
+      text = ''
+        exec ${
+          pkgs.writers.writePython3Bin "claude-ask-prepare" {
+            libraries = ps: [
+              ps.pygments
+              ps.pillow
+            ];
+          } (builtins.readFile ./scripts/claude-ask-prepare.py)
+        }/bin/claude-ask-prepare "$@"
+      '';
+    };
+    # work-host (home/work-sessions) comes from the profile on PATH: outside
+    # a work session it isn't needed
+    claude-ask = scriptWith "claude-ask" [
+      claude-ask-prepare
       eww
       hyprland
       pkgs.jq
       pkgs.coreutils
-      pkgs.util-linux
+      pkgs.findutils
+      pkgs.gnugrep
+      pkgs.util-linux # flock
+      pkgs.inotify-tools
       pkgs.systemd # Hyprland's environment, when run over ssh
-    ];
+      pkgs.openssh # to show it on a master's screen, as ts.<host>
+      pkgs.tailscale # is it there at all, when ssh fails
+    ] { AI_MASTERS = lib.concatStringsSep " " aiMasters; };
     claude-progress =
       scriptWith "claude-progress"
         [
@@ -228,23 +287,12 @@ let
           THIS_HOST = osConfig.networking.hostName;
           AI_MASTERS = lib.concatStringsSep " " aiMasters;
         };
-    # work-host (home/work-sessions) comes from the profile on PATH: outside
-    # a work session it isn't needed
-    claude-ask-hook = pkgs.writeShellApplication {
-      name = "claude-ask-hook";
-      runtimeInputs = [
-        claude-ask
-        hyprland
-        pkgs.jq
-        pkgs.coreutils
-        pkgs.findutils
-        pkgs.gnugrep
-        pkgs.openssh # to ask on a master's screen, as ts.<host>
-        pkgs.tailscale # is it there at all, when ssh fails
-      ];
-      runtimeEnv.AI_MASTERS = lib.concatStringsSep " " aiMasters;
-      text = builtins.readFile ./scripts/claude-ask-hook.sh;
-    };
+    claude-ask-hook = script "claude-ask-hook" [
+      claude-ask
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.gnused
+    ];
     battery-notify = script "battery-notify" [
       battery
       pkgs.jq
@@ -312,25 +360,7 @@ let
     // lib.mapAttrs' (name: px: lib.nameValuePair "${name}-width" (toString px)) dropdownWidth
   );
 
-  colors = config.lib.stylix.colors.withHashtag;
-  palette = lib.concatMapStrings (n: "$" + n + ": ${colors.${n}};\n") [
-    "base00"
-    "base01"
-    "base02"
-    "base03"
-    "base04"
-    "base05"
-    "base06"
-    "base07"
-    "base08"
-    "base09"
-    "base0A"
-    "base0B"
-    "base0C"
-    "base0D"
-    "base0E"
-    "base0F"
-  ];
+  palette = lib.concatMapStrings (n: "$" + n + ": ${colors.${n}};\n") base16;
   scss = pkgs.writeText "eww.scss" (
     ''
       ${palette}
@@ -356,8 +386,8 @@ let
     refreshInterval = 60;
   };
 
-  # Claude Code's multiple-choice questions (AskUserQuestion) pop up as
-  # claude-ask cards when the user isn't at a terminal: here, or in a work
+  # Claude Code's multiple-choice questions (AskUserQuestion) pop up as a
+  # claude-ask card when the user isn't at a terminal: here, or in a work
   # session on the AI master attached to it; see claude-ask-hook.
   claudeAskHook = {
     matcher = "AskUserQuestion";
@@ -366,7 +396,7 @@ let
         type = "command";
         # profile path, not the store path: stable across rebuilds
         command = "${config.home.profileDirectory}/bin/claude-ask-hook";
-        timeout = 1300; # up to 4 questions x 300s each
+        timeout = 960; # claude-ask gives up after 900s
       }
     ];
   };
@@ -382,13 +412,16 @@ in
   programs.eww.enable = true;
   xdg.configFile."eww".source = ewwConfig;
 
+  # tells Claude Code sessions about `claude-ask FORM`
+  home.file.".claude/skills/ask-card/SKILL.md".source = ./claude-ask-skill.md;
+
   home = {
     packages = with pkgs; [
       pavucontrol # middle-click volume
       blueman # middle-click bluetooth (fallback for PIN pairing)
       networkmanagerapplet # middle-click network (nm-connection-editor)
       scripts.claude-statusline
-      scripts.claude-ask # `claude-ask QUESTION OPTION...` for Claude sessions
+      scripts.claude-ask # `claude-ask FORM` for Claude sessions: a card with pictures and inputs
       scripts.claude-ask-hook
       scripts.claude-progress # long-running work as progress bars on the masters' bars
       scripts.brightness # the brightness keys (hyprland.fnl)
