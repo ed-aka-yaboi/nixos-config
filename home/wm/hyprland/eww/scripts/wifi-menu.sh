@@ -225,8 +225,13 @@ show_form() { # NETWORK_JSON IDENTITY [DOMAIN]
   eww update wifi_form="$form" wifi_eap="${eap_labels[$(eap_index)]}"
 }
 
+# Is the form open, and for another network than SSID?
+form_for_other() { # SSID
+  [[ -s $state/form.json && $(jq -r .ssid "$state/form.json") != "$1" ]]
+}
+
 connected() { # SSID
-  clear_form
+  if ! form_for_other "$1"; then clear_form; fi
   set_status ok "Connected to $1"
   refresh
 }
@@ -235,7 +240,10 @@ connected() { # SSID
 # one at a time.
 locked() {
   exec 9>"$state/lock"
-  flock -n 9 || return 0
+  if ! flock -n 9; then
+    set_status busy "Still busy with the last request, try again in a moment"
+    return 0
+  fi
   "$@"
 }
 
@@ -246,7 +254,7 @@ activate_saved() { # NETWORK_JSON
   kind=$(jq -r .kind <<<"$net")
   if out=$(nmcli --wait 45 connection up uuid "$uuid" 2>&1); then
     connected "$ssid"
-  elif grep -qi secret <<<"$out"; then
+  elif grep -qi secret <<<"$out" && ! form_for_other "$ssid"; then
     if [[ $kind == eap ]]; then
       identity=$(nmcli -g 802-1x.identity connection show uuid "$uuid" 2>/dev/null || true)
       select_saved_eap "$uuid"
@@ -313,11 +321,19 @@ activate_form() {
     created=true
   elif [[ $kind == eap ]]; then
     i=$(eap_index)
+    # the saved domain was in the form, and has been cleared
+    if [[ -z $domain && $(jq -r .domain "$state/form.json") != "" ]]; then
+      server_check=(802-1x.domain-suffix-match "" 802-1x.system-ca-certs no)
+    fi
     nmcli connection modify uuid "$uuid" 802-1x.identity "$identity" \
       802-1x.eap "${eap_names[i]}" 802-1x.phase2-auth "${eap_phase2[i]}" \
       "${server_check[@]}" >/dev/null 2>&1 || true
   fi
 
+  # nmcli reads backslash escapes in this file, and trims spaces
+  password=${password//\\/\\\\}
+  if [[ $password == " "* ]]; then password="\\040${password:1}"; fi
+  if [[ $password == *" " ]]; then password="${password%" "}\\040"; fi
   if out=$(nmcli --wait 60 connection up uuid "$uuid" passwd-file /dev/fd/3 \
     3< <(printf '%s:%s\n' "$key" "$password") 2>&1); then
     connected "$ssid"
