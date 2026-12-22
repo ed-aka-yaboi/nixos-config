@@ -52,13 +52,15 @@ recent() {
   history | jq -c --argjson now "$up" --argjson since "$(since)" --argjson on "$on" '
     def plain: gsub("<[^>]*>"; "") | gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&quot;"; "\"")
       | gsub("&apos;|&#39;"; "\u0027") | gsub("&amp;"; "&") | gsub("\\s+"; " ");
+    # a label takes a backslash as the start of an escape
+    def esc: gsub("\\\\"; "\\\\");
     def age: if . < 60 then "now" elif . < 3600 then "\(. / 60 | floor)m"
       elif . < 86400 then "\(. / 3600 | floor)h" else "\(. / 86400 | floor)d" end;
     [.data[0][] | {
       id: .id.data,
-      app: .appname.data,
-      title: (.summary.data | plain),
-      body: (.body.data | plain),
+      app: (.appname.data | esc),
+      title: (.summary.data | plain | esc),
+      body: (.body.data | plain | esc),
       age: ($now - .timestamp.data / 1000000 | age),
       missed: ($on and .timestamp.data >= $since and .urgency.data != "CRITICAL")
     }]'

@@ -41,7 +41,12 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     return sprintf("\"%s\":%d,\"%s_fill\":\"%s\",\"%s_empty\":\"%s\"",
       name, pct + 0.5, name, repeat("━", n), name, repeat("─", width - n))
   }
+  # top gives large sizes as "979.6m" or "12.5g", the rest in KiB
   function size(kib) {
+    if (kib ~ /m$/) kib = (kib + 0) * 1024
+    else if (kib ~ /g$/) kib = (kib + 0) * 1048576
+    else if (kib ~ /t$/) kib = (kib + 0) * 1073741824
+    else kib += 0
     if (kib >= 1048576) return gib(kib) "G"
     if (kib >= 1024) return int(kib / 1024) "M"
     return kib "K"
