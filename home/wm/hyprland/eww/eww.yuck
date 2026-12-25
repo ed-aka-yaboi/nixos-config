@@ -105,6 +105,7 @@
 ;; the rows are only rebuilt when a machine joins or leaves, not every 2 seconds.
 (deflisten tailnet_hosts :initial @tailnet-hosts@ "@tailtop@ hosts")
 (deflisten tailnet :initial "{}" "@tailtop@ watch")
+(defvar fans_pending "{}") ; switches on their way to a machine: fans.sh
 
 ;; Wi-Fi
 (defvar wifi_scanning false)
@@ -740,10 +741,16 @@
     (box :orientation "v" :space-evenly false
       (for name in tailnet_hosts
         (revealer :reveal {(tailnet?.[name]?.fans ?: "") != ""} :transition "slidedown" :duration "0ms"
-          (switch-line :name "${name} fans at full" :on {(tailnet?.[name]?.fans ?: "") == "max"}
+          (switch-line :name "${name} fans at full"
+                       :on {((fans_pending?.[name]?.state ?: "") == "sent" ? fans_pending[name].want
+                             : (tailnet?.[name]?.fans ?: "")) == "max"}
+                       :state {fans_pending?.[name]?.state ?: ""}
                        :note {tailnet?.[name]?.fans_text ?: ""}
                        :tooltip "Off: they follow the temperatures. Goes off by itself when the machine restarts."
-                       :command "@fans@ ${(tailnet?.[name]?.fans ?: '') == 'max' ? 'auto' : 'max'} ${name}"))))
+                       ;; a failed one sends the same again
+                       :command {(fans_pending?.[name]?.state ?: "") == "failed"
+                                 ? "@fans@ ${fans_pending[name].want} ${name} &"
+                                 : "@fans@ ${(tailnet?.[name]?.fans ?: '') == 'max' ? 'auto' : 'max'} ${name} &"}))))
     (button :class "btn wide" :timeout "3s" :onclick "@tailtop@ toggle ${monitor}"
       "󰍹  open tailnet monitor")
     (revealer :reveal {peers.available} :transition "slidedown" :duration "0ms"
@@ -765,13 +772,15 @@
                 (label :class "row-icon icon" :text {item.icon})
                 (label :class "row-name" :xalign 0 :limit-width 36 :text {item.text})))))))))
 
-;; A line with a switch at its end.
-(defwidget switch-line [name on note command ?tooltip]
+;; A line with a switch at its end. For one that takes a while, :state is
+;; "sending" or "sent" (clicks do nothing) or "failed" (a click tries again).
+(defwidget switch-line [name on note command ?tooltip ?state]
   (box :class "line" :space-evenly false :spacing 10 :tooltip {tooltip ?: ""}
     (label :class "line-value" :hexpand true :xalign 0 :text name)
     (label :class "row-tag" :text note)
-    (button :class "switch ${on ? 'on' : 'off'}" :timeout "5s" :onclick command
-      {on ? "on" : "off"})))
+    (button :class "switch ${on ? 'on' : 'off'} ${state ?: ''}" :timeout "5s"
+            :onclick {(state ?: "") == "sending" || (state ?: "") == "sent" ? "" : command}
+      {(state ?: "") == "sending" ? "···" : (state ?: "") == "failed" ? "retry" : on ? "on" : "off"})))
 
 ;; The latest notifications; a click shows one again.
 (defwidget notification-list []

@@ -187,6 +187,8 @@ let
           CELL_WIDTH = hostWidth;
         };
     fans = scriptWith "fans" [
+      eww
+      pkgs.jq
       pkgs.bash
       pkgs.coreutils
       pkgs.libnotify

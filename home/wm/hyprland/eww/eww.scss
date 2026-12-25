@@ -398,6 +398,17 @@ scale {
     border-color: $sub;
   }
 
+  // on its way to another machine, or no answer from it
+  &.sending {
+    color: $yellow;
+    border-color: $yellow;
+  }
+
+  &.failed {
+    color: $red;
+    border-color: $red;
+  }
+
   &:hover {
     background-color: $line;
   }
