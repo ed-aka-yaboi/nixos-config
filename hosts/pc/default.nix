@@ -17,6 +17,10 @@
 
   nixpkgs.hostPlatform = "x86_64-linux";
 
+  # Firmware files for the devices, such as the wifi card (Intel AX200), which
+  # does nothing without its own. Also turns on AMD microcode updates.
+  hardware.enableRedistributableFirmware = true;
+
   hardware.nvidia = {
     open = false;
     powerManagement.enable = true;
