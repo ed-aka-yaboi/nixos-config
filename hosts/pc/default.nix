@@ -2,6 +2,7 @@
 { inputs, ... }:
 {
   imports = with inputs.nixos-hardware.nixosModules; [
+    ./thermals.nix
     common-gpu-nvidia-nonprime # a desktop: no iGPU to offload from
     common-cpu-amd
     common-pc
