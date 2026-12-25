@@ -10,9 +10,9 @@
 #   flake message each other, over Tailscale ssh. A timer reruns it every
 #   minute, so links come back after sleep, travel or a dropped connection,
 #   and new sessions get linked.
-# - settings.json gets an allow rule and an auto-mode rule for that, and keeps
-#   session transcripts instead of deleting them after 30 days; merged in
-#   (see claude/merge-settings.nix).
+# - settings.json gets an allow rule and an auto-mode rule for that, and
+#   deletes transcripts after 30 days; merged in (see
+#   claude/merge-settings.nix).
 {
   lib,
   pkgs,
@@ -469,10 +469,10 @@ in
     ]
   );
 
-  # Keep session transcripts. Claude Code deletes them after 30 days by
-  # default, and they are the raw traces Tender's usage evidence is built from.
-  home.activation.claudeKeepTranscripts = mergeClaudeSettings {
-    filter = ".cleanupPeriodDays = 36500";
+  # Claude Code deletes transcripts, subagents' included, after 30 days. That
+  # is its default too, but settings.json held 36500 before, so set it.
+  home.activation.claudeTranscriptCleanup = mergeClaudeSettings {
+    filter = ".cleanupPeriodDays = 30";
     what = "setting cleanupPeriodDays";
   };
 
