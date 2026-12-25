@@ -736,6 +736,14 @@
                    :text {tailnet?.[name]?.online ?: false
                           ? "cpu ${tailnet?.[name]?.cpu ?: 0}% · mem ${tailnet?.[name]?.mem ?: 0}% · ${tailnet?.[name]?.temp ?: ''}"
                           : tailnet?.[name]?.note ?: "asking…"})))))
+    ;; for leaving heavy work on overnight; only machines with fan-control
+    (box :orientation "v" :space-evenly false
+      (for name in tailnet_hosts
+        (revealer :reveal {(tailnet?.[name]?.fans ?: "") != ""} :transition "slidedown" :duration "0ms"
+          (switch-line :name "${name} fans at full" :on {(tailnet?.[name]?.fans ?: "") == "max"}
+                       :note {tailnet?.[name]?.fans_text ?: ""}
+                       :tooltip "Off: they follow the temperatures. Goes off by itself when the machine restarts."
+                       :command "@fans@ ${(tailnet?.[name]?.fans ?: '') == 'max' ? 'auto' : 'max'} ${name}"))))
     (button :class "btn wide" :timeout "3s" :onclick "@tailtop@ toggle ${monitor}"
       "󰍹  open tailnet monitor")
     (revealer :reveal {peers.available} :transition "slidedown" :duration "0ms"

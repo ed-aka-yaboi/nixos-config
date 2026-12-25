@@ -4,10 +4,12 @@
 # only what every NixOS host here has (top, gawk, df).
 #
 #   {host, online, cpu, cpu_fill, cpu_empty, cores, mem..., mem_text, gpu,
-#    gpu_text, disk, disk_text, net_text, temp, load, up, procs}
+#    gpu_text, disk, disk_text, net_text, temp, load, up, fans, fans_text,
+#    procs}
 #
 # cores is a bar per core, net_text the download and upload rates, and procs
-# the busiest processes as a text table.
+# the busiest processes as a text table. fans is "max" or "auto" where
+# fan-control runs the fans (hosts/pc), else empty.
 
 export LC_ALL=C
 # HOME: a toprc of yours would change the columns
@@ -134,6 +136,16 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     net_text = sprintf("↓ %-10s ↑ %s", rate(down / secs), rate(up / secs))
   }
 
+  function sample_fans(  file, x, pct) {
+    fans = fans_text = ""
+    if (!has_fans) return
+    file = "/run/fan-control/request/max"
+    fans = (getline x < file) < 0 ? "auto" : "max"
+    close(file)
+    pct = slurp("/run/fan-control/percent")
+    fans_text = pct == "" ? "not running" : pct "%"
+  }
+
   function find_cards() { cards = " " run("cd /sys/class/net && echo */device") " " }
 
   function uptime(s) {
@@ -151,11 +163,13 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
       find_cards()
     }
     sample_net()
+    sample_fans()
     split(slurp("/proc/loadavg"), f, " ")
     out = "{\"host\":" json(host) ",\"online\":true," meter("cpu", cpu) "," meter("mem", mem) "," \
       meter("disk", disk[5] + 0) "," meter("gpu", gpu < 0 ? 0 : gpu) ",\"has_gpu\":" (gpu < 0 ? "false" : "true")
     out = out ",\"cores\":" json(cores) ",\"mem_text\":" json(mem_text) ",\"gpu_text\":" json(gpu_text) \
-      ",\"disk_text\":" json(disk[4] " free") ",\"net_text\":" json(net_text) ",\"load\":" json(f[1] " " f[2] " " f[3])
+      ",\"disk_text\":" json(disk[4] " free") ",\"net_text\":" json(net_text) ",\"load\":" json(f[1] " " f[2] " " f[3]) \
+      ",\"fans\":" json(fans) ",\"fans_text\":" json(fans_text)
     out = out ",\"temp\":" json(temp_file == "" ? "" : sprintf("%d°C", slurp(temp_file) / 1000)) \
       ",\"up\":" json(uptime(slurp("/proc/uptime") + 0)) ",\"procs\":\"" table "\"}"
     print out
@@ -166,6 +180,7 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     split("▂ ▃ ▄ ▅ ▆ ▇ █", b, " ")
     bar[0] = "▁"
     for (i in b) bar[i] = b[i]
+    has_fans = run("test -d /run/fan-control/request && echo yes") != ""
     nvidia = run("command -v nvidia-smi") != ""
     gpu_file = run("ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null")
     temp_file = run("grep -lxE \"k10temp|coretemp\" /sys/class/hwmon/hwmon*/name 2>/dev/null")

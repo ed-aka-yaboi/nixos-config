@@ -186,6 +186,12 @@ let
           HOST_STATS = "${hostStats}";
           CELL_WIDTH = hostWidth;
         };
+    fans = scriptWith "fans" [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.libnotify
+      pkgs.openssh
+    ] { THIS_HOST = osConfig.networking.hostName; };
     network = script "network" [
       pkgs.networkmanager
       pkgs.jq
@@ -362,6 +368,7 @@ let
         dnd
         sessions
         tailtop
+        fans
         wifi-menu
         bt-menu
         popup
