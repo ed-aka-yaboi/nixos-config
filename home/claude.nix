@@ -6,6 +6,9 @@
 #   (claude/main.md.gpg), and each host keeps the passphrase, outside the
 #   repo, in ~/.config/claude-prompt/passphrase. Edit it with
 #   `claude-prompt-edit` in the repo.
+#   It runs under claude-reaper (claude/reaper.c), which adopts the jobs that
+#   Claude's commands leave behind, so that killing such a job's parent can't
+#   hit systemd --user and end the login session.
 # - `cc-peer-tunnel HOST` lets sessions here and on another host of this
 #   flake message each other, over Tailscale ssh. A timer reruns it every
 #   minute, so links come back after sleep, travel or a dropped connection,
@@ -30,6 +33,11 @@ let
   ) hosts;
   template = ./claude/main.md.gpg;
 
+  reaper = pkgs.runCommandCC "claude-reaper" { meta.mainProgram = "claude-reaper"; } ''
+    mkdir -p $out/bin
+    $CC -std=gnu17 -O2 -Wall -Wextra -Werror ${./claude/reaper.c} -o $out/bin/claude-reaper
+  '';
+
   claude = pkgs.writeShellApplication {
     name = "claude";
     runtimeInputs = [
@@ -40,6 +48,8 @@ let
     ];
     text = ''
       real=${lib.getExe pkgs.claude-code}
+      # (tmux shows the group leader's argv[0] as the running command)
+      launch() { exec -a claude ${lib.getExe reaper} "$real" "$@"; }
       passphrase=$HOME/.config/claude-prompt/passphrase
 
       model=''${ANTHROPIC_MODEL:-}
@@ -59,11 +69,11 @@ let
 
       case ''${1:-} in
         agent | agents | attach | auth | auto-mode | computer | conversation | doctor | findings | fix | gateway | import | install | kill | latest | logs | mcp | plugin | plugins | purge | respawn | review | rm | sessions | setup-token | stop | terminal | ultrareview | update | upgrade | worktree | --version | -v | --help | -h)
-          exec "$real" "$@"
+          launch "$@"
           ;;
       esac
       if [[ $model == *haiku* || $own_prompt == 1 ]]; then
-        exec "$real" "$@"
+        launch "$@"
       fi
 
       # Claude Code keys a project's memory on its git repository (the main
@@ -82,7 +92,7 @@ let
       errors=$(mktemp)
       stock() {
         rm -f -- "''${errors:?}"
-        exec "$real" "$@"
+        launch "$@"
       }
       decrypt() {
         gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback \
@@ -122,7 +132,7 @@ let
       printf '%s\n' "''${prompt//"{{MEMORY_DIR}}"/$mem}" >"$out.$$"
       mv "$out.$$" "$out"
       rm -f -- "''${errors:?}"
-      exec "$real" --system-prompt-file "$out" "$@"
+      launch --system-prompt-file "$out" "$@"
     '';
   };
 
