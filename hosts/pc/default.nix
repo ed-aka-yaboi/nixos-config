@@ -21,6 +21,10 @@
   # does nothing without its own. Also turns on AMD microcode updates.
   hardware.enableRedistributableFirmware = true;
 
+  # Compressed swap in RAM, used before the disk swap (priority 5 over -2): the
+  # disk swap is on the root SSD, which heavy swapping overheats.
+  zramSwap.enable = true;
+
   hardware.nvidia = {
     open = false;
     powerManagement.enable = true;
