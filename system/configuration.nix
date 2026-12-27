@@ -35,8 +35,10 @@ in
       min-free = 20 * 1024 * 1024 * 1024;
       max-free = 60 * 1024 * 1024 * 1024;
     };
-    # dedupe identical files in the store via hardlinks
+    # dedupe identical files in the store via hardlinks. Monthly, not nightly: it
+    # reads gigabytes at full speed, which took pc's SSD to 91 C on 2026-12-27
     optimise.automatic = true;
+    optimise.dates = [ "monthly" ];
   };
 
   nixpkgs.config.allowUnfree = true;
