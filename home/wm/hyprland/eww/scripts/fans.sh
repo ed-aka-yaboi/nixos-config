@@ -1,6 +1,7 @@
 # Run a machine's fans at full speed, for leaving heavy work on overnight, or
 # let them follow the temperatures again. For machines with fan-control
-# (hosts/pc/fan-control.sh); host-stats.sh reports which have it.
+# (fan-control.sh in hosts/pc and hosts/thinkpad); host-stats.sh reports which
+# have it.
 #
 #   fans max HOST    full speed, until switched back or the machine restarts
 #   fans auto HOST   follow the temperatures

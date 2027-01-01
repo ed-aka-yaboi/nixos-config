@@ -9,7 +9,7 @@
 #
 # cores is a bar per core, net_text the download and upload rates, and procs
 # the busiest processes as a text table. fans is "max" or "auto" where
-# fan-control runs the fans (hosts/pc), else empty.
+# fan-control runs the fans (hosts/pc and hosts/thinkpad), else empty.
 
 export LC_ALL=C
 # HOME: a toprc of yours would change the columns
@@ -136,14 +136,15 @@ HOME=/ XDG_CONFIG_HOME=/ top -b -d 2 -w 200 2>/dev/null | gawk -v host="${1:?}" 
     net_text = sprintf("↓ %-10s ↑ %s", rate(down / secs), rate(up / secs))
   }
 
-  function sample_fans(  file, x, pct) {
+  function sample_fans(  file, x, pct, rpm) {
     fans = fans_text = ""
     if (!has_fans) return
     file = "/run/fan-control/request/max"
     fans = (getline x < file) < 0 ? "auto" : "max"
     close(file)
     pct = slurp("/run/fan-control/percent")
-    fans_text = pct == "" ? "not running" : pct "%"
+    rpm = slurp("/run/fan-control/rpm")
+    fans_text = pct != "" ? pct "%" : rpm != "" ? rpm " rpm" : "not running"
   }
 
   function find_cards() { cards = " " run("cd /sys/class/net && echo */device") " " }
