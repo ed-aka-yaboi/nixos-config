@@ -20,4 +20,15 @@
   zramSwap.enable = true;
 
   services.openssh.enable = true; # from where: system/configuration.nix
+
+  # For running jobs here from the pc: `ssh jobs@ts.thinkpad <command>`. No sudo,
+  # no password and no access to the main user's home. The key is the main
+  # user's, which the pc has too.
+  users.users.jobs = {
+    isNormalUser = true;
+    description = "Jobs sent from the pc";
+    openssh.authorizedKeys.keys = [ (import ../../system/ssh-pub.nix) ];
+    # jobs started with `systemd-run --user` outlive the ssh connection
+    linger = true;
+  };
 }

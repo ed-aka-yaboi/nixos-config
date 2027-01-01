@@ -35,10 +35,6 @@ in
       min-free = 20 * 1024 * 1024 * 1024;
       max-free = 60 * 1024 * 1024 * 1024;
     };
-    # dedupe identical files in the store via hardlinks. Monthly, not nightly: it
-    # reads gigabytes at full speed, which took pc's SSD to 91 C on 2026-12-27
-    optimise.automatic = true;
-    optimise.dates = [ "monthly" ];
   };
 
   nixpkgs.config.allowUnfree = true;
@@ -131,9 +127,10 @@ in
       openFirewall = true;
     };
 
-    # On hosts that run sshd (hosts/*), only the main user gets in, and only
-    # with a key. Not root: that key has no passphrase, so root logins would
-    # let anything running as the user skip sudo's password.
+    # On hosts that run sshd (hosts/*), only the main user gets in (and, on the
+    # thinkpad, `jobs`), and only with a key. Not root: that key has no
+    # passphrase, so root logins would let anything running as the user skip
+    # sudo's password.
     openssh.openFirewall = false; # see networking.firewall above
     openssh.settings = {
       PermitRootLogin = "no";
