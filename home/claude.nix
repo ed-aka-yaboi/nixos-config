@@ -9,6 +9,8 @@
 #   It runs under claude-reaper (claude/reaper.c), which adopts the jobs that
 #   Claude's commands leave behind, so that killing such a job's parent can't
 #   hit systemd --user and end the login session.
+#   It also turns off nonessential traffic, plugin auto-updates and the
+#   automatic install of the official plugin marketplace.
 # - `cc-peer-tunnel HOST` lets sessions here and on another host of this
 #   flake message each other, over Tailscale ssh. A timer reruns it every
 #   minute, so links come back after sleep, travel or a dropped connection,
@@ -48,6 +50,9 @@ let
     ];
     text = ''
       real=${lib.getExe pkgs.claude-code}
+      export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+      # (nixpkgs' wrapper defaults this to 1)
+      export FORCE_AUTOUPDATE_PLUGINS=0
       # (tmux shows the group leader's argv[0] as the running command)
       launch() { exec -a claude ${lib.getExe reaper} "$real" "$@"; }
       passphrase=$HOME/.config/claude-prompt/passphrase
